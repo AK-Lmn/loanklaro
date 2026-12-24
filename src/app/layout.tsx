@@ -5,9 +5,9 @@ import { TEXT } from '../lib/text'
 import './globals.css'
 import { requestLang } from './request-lang'
 
-const rubik = localFont({ src: './fonts/rubik-latin.woff2', weight: '300 900', variable: '--font-rubik' })
+const lexend = localFont({ src: './fonts/lexend-latin.woff2', weight: '100 900', variable: '--font-lexend' })
 
-// Rubik's Latin file has no peso sign, so it comes from its own tiny file.
+// Lexend keeps the peso sign outside its Latin file, so it comes from its own tiny file.
 const peso = localFont({
   src: './fonts/lexend-peso.woff2',
   weight: '100 900',
@@ -24,7 +24,7 @@ export const viewport: Viewport = { themeColor: '#e2eeec' }
 
 export default async function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang={await requestLang()} className={`${rubik.variable} ${peso.variable}`}>
+    <html lang={await requestLang()} className={`${lexend.variable} ${peso.variable}`}>
       <body>{children}</body>
     </html>
   )

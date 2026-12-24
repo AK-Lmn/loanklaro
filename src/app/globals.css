@@ -4,6 +4,8 @@
   --surface: #ffffff;
   --panel: #eef5f4;
   --ink: #0f3440;
+  --ink-hover: #1b4a59;
+  --ink-press: #0a2731;
   --ink-soft: #34515b;
   --line: #d3e0e0;
   --control: #64808a;
@@ -19,7 +21,7 @@
   --text-section: 1.1875rem;
   --text-value: 1.375rem;
   --text-title: 1.5rem;
-  --text-page: 2.25rem;
+  --text-page: 2.0625rem;
   --text-cost: 4.75rem;
 
   --radius: 0.875rem;
@@ -27,8 +29,20 @@
   /* Each inner space stops growing on a narrow screen, so enlarged text keeps its room. */
   --card-pad: min(1.25rem, 5.5vw);
   --press: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  /* The angle of the yellow marker in the logo. */
+  --slant: -14.5deg;
 
   color-scheme: light;
+}
+
+/* Android has no Arial, which Next.js uses to hold the page still until Lexend arrives. This does the same with Roboto. */
+@font-face {
+  font-family: 'Lexend on Android';
+  src: local('Roboto'), local('Roboto-Regular');
+  size-adjust: 111%;
+  ascent-override: 90%;
+  descent-override: 22.5%;
+  line-gap-override: 0%;
 }
 
 *,
@@ -61,7 +75,7 @@ body {
   overflow-wrap: anywhere;
   background: var(--ground);
   color: var(--ink);
-  font-family: var(--font-peso), var(--font-rubik), sans-serif;
+  font-family: var(--font-peso), var(--font-lexend), 'Lexend on Android', sans-serif;
   font-size: var(--text-body);
   line-height: 1.5;
   accent-color: var(--ink);
@@ -185,25 +199,69 @@ mark {
   justify-content: center;
   width: 100%;
   min-height: 3.5rem;
-  padding: 0.75rem 1rem;
-  border: 2px solid var(--ink);
+  /* More room on the right, for the slant. On a narrow screen the left gives way first. */
+  padding: 0.75rem 1.25rem 0.75rem min(0.75rem, 3vw);
   border-radius: var(--radius);
+  font-size: var(--text-small);
   font-weight: 600;
   line-height: 1.3;
   text-align: center;
+  text-wrap: balance;
   text-decoration: none;
   transition: transform var(--press);
 }
 
 .primary {
-  background: var(--ink);
+  --edge: var(--ink);
+  --fill: var(--ink);
+
   color: var(--surface);
 }
 
-.secondary {
-  border-color: var(--control);
-  background: var(--surface);
+.secondary,
+.back {
+  --edge: var(--control);
+  --fill: var(--surface);
+
   color: var(--ink);
+}
+
+/* The marker shape. The left side is straight, so it lines up with the boxes. The right side slants like the logo.
+   It is two whole shapes, each cut to its own half. They overlap, so no seam shows. */
+.primary,
+.secondary,
+.back {
+  position: relative;
+  z-index: 0;
+}
+
+.primary::before,
+.secondary::before,
+.back::before,
+.primary::after,
+.secondary::after,
+.back::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 2px solid var(--edge);
+  border-radius: inherit;
+  background: var(--fill);
+  clip-path: inset(0 45% 0 0);
+  /* Too small to see. Without it the browser rounds only this half to whole pixels, and the edges do not meet. */
+  transform: skewX(0.001deg);
+  transition:
+    background-color var(--press),
+    border-color var(--press);
+  content: '';
+}
+
+.primary::after,
+.secondary::after,
+.back::after {
+  clip-path: inset(0 0 0 45%);
+  transform: skewX(var(--slant));
+  transform-origin: 100% 0;
 }
 
 .link,
@@ -377,9 +435,9 @@ footer {
 }
 
 .intro h1 {
-  font-size: clamp(1.75rem, 9.3vw, var(--text-page));
-  font-weight: 800;
-  line-height: 1.06;
+  font-size: clamp(1.625rem, 8.4vw, var(--text-page));
+  font-weight: 700;
+  line-height: 1.08;
   letter-spacing: -0.03em;
 }
 
@@ -542,20 +600,22 @@ footer {
   gap: 0.75rem;
 }
 
-/* Shaped like the language switch, the other control on the plain ground. */
 .back {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
   justify-self: start;
   min-height: 2.75rem;
-  padding: 0.25rem 1rem 0.25rem 0.75rem;
-  border: 1.5px solid var(--control);
+  padding: 0.25rem min(1.5rem, 7vw) 0.25rem min(0.75rem, 3vw);
   border-radius: 0.75rem;
-  background: var(--surface);
   font-size: var(--text-small);
   font-weight: 600;
   text-align: left;
+}
+
+.back::before,
+.back::after {
+  border-width: 1.5px;
 }
 
 .back .icon {
@@ -930,7 +990,7 @@ footer {
   display: block;
   font-size: min(var(--text-cost), calc(100cqi / (var(--digits) * 0.7)));
   white-space: nowrap;
-  font-weight: 800;
+  font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.04em;
 }
@@ -970,6 +1030,7 @@ footer {
 
 .verdict-title {
   margin-bottom: 0.25rem;
+  text-wrap: balance;
   font-size: var(--text-value);
   font-weight: 700;
   line-height: 1.1;
@@ -1296,15 +1357,19 @@ footer {
   }
 }
 
-/* Movement only answers a press or a pointer. */
+/* Movement answers a press or a pointer, or shows what was just found in the offer. */
 
 @media (hover: hover) {
   .primary:hover {
-    background: #1b4a59;
+    --edge: var(--ink-hover);
+    --fill: var(--ink-hover);
   }
 
   .secondary:hover,
-  .back:hover,
+  .back:hover {
+    --fill: var(--panel);
+  }
+
   .choice:hover {
     background: var(--panel);
   }
@@ -1324,6 +1389,17 @@ footer {
   }
 }
 
+/* After the hover rules, so a press shows under a pointer too. */
+.primary:active {
+  --edge: var(--ink-press);
+  --fill: var(--ink-press);
+}
+
+.secondary:active,
+.back:active {
+  --fill: var(--line);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .primary:active,
   .secondary:active,
@@ -1334,6 +1410,47 @@ footer {
 
   .chevron {
     transition: transform var(--press);
+  }
+}
+
+/* Yellow is swiped over each number in turn, once, right after an offer is read. The words can be read from the start. */
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .fresh .row mark,
+  .fresh .offer-text mark {
+    --turn: 0;
+
+    background: linear-gradient(var(--mark), var(--mark)) no-repeat;
+    animation: swipe 210ms cubic-bezier(0.16, 1, 0.3, 1) calc(120ms + var(--turn) * 80ms) backwards;
+  }
+
+  .fresh .row:nth-child(2) mark,
+  .fresh .offer-text mark:nth-of-type(2) {
+    --turn: 1;
+  }
+
+  .fresh .row:nth-child(3) mark,
+  .fresh .offer-text mark:nth-of-type(3) {
+    --turn: 2;
+  }
+
+  .fresh .row:nth-child(4) mark,
+  .fresh .offer-text mark:nth-of-type(4) {
+    --turn: 3;
+  }
+
+  .fresh .row:nth-child(n + 5) mark,
+  .fresh .offer-text mark:nth-of-type(n + 5) {
+    --turn: 4;
+  }
+}
+
+@keyframes swipe {
+  from {
+    background-size: 0 100%;
+  }
+
+  to {
+    background-size: 100% 100%;
   }
 }
 

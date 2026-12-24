@@ -34,7 +34,7 @@ function result(changes: Partial<FormValues> = {}, lang: Lang = 'en', sample = f
 const numbers = (values: Partial<FormValues> = {}) =>
   draw(createElement(NumbersScreen, {
     form: { values: { ...emptyForm, ...values }, errors: {}, sources: {}, isPasted: false, onChange: nothing }, offerText: null,
-    rows: [], missing: [], open: [], extrasOpen: false, checked: false, flags: [], onEdit: nothing, onBack: nothing, onAnother: nothing, onSubmit: nothing,
+    rows: [], missing: [], open: [], extrasOpen: false, checked: false, flags: [], fresh: false, onEdit: nothing, onBack: nothing, onAnother: nothing, onSubmit: nothing,
   }))
 
 // The 2025 circular defines unsecured as "no collateral". The 2022 one also said "or guarantee".

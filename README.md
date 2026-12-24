@@ -73,4 +73,4 @@ The rules are in `src/lib/rules`, the reading of offers in `src/lib/paste`, and 
 
 ## About
 
-Built by [AK-Lmn](https://github.com/AK-Lmn) with Claude Code for ForgeHacks December 2026, in the AI for Social Good track. The [Rubik and Lexend fonts](src/app/fonts/OFL.txt) are under the SIL Open Font License.
+Built by [AK-Lmn](https://github.com/AK-Lmn) with Claude Code for ForgeHacks December 2026, in the AI for Social Good track. The [Lexend font](src/app/fonts/OFL.txt) is under the SIL Open Font License.

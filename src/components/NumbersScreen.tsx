@@ -23,6 +23,8 @@ export interface NumbersScreenProps {
   /** The borrower has seen a result from these numbers. */
   checked: boolean
   flags: RedFlag[]
+  /** Read a moment ago, so the numbers get marked one by one. */
+  fresh: boolean
   onEdit: (row: RowId) => void
   onBack: () => void
   onAnother: () => void
@@ -56,7 +58,7 @@ const paymentsLeft = (type: FormValues['repaymentType'], rows: RowId[]) =>
   paymentRows(type).filter((row) => !rows.includes(row))
 
 export function NumbersScreen(props: NumbersScreenProps) {
-  const { form, offerText, open, extrasOpen, checked, flags, onEdit, onBack, onAnother, onSubmit } = props
+  const { form, offerText, open, extrasOpen, checked, flags, fresh, onEdit, onBack, onAnother, onSubmit } = props
   const text = useText()
   const t = text.numbers
   const { values, sources, errors } = form
@@ -87,7 +89,7 @@ export function NumbersScreen(props: NumbersScreenProps) {
   )
 
   return (
-    <div className="numbers">
+    <div className={`numbers ${fresh ? 'fresh' : ''}`}>
       <button type="button" className={`back ${isPasted ? 'phone-only' : ''}`} onClick={onBack}>
         <BackIcon />
         {t.back}

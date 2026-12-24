@@ -21,6 +21,8 @@ type Screen = 'start' | 'numbers' | 'result'
 
 interface State {
   screen: Screen
+  /** The numbers were read a moment ago and are on screen for the first time. */
+  fresh: boolean
   /** Where the numbers came from. Null before there are any. */
   origin: 'pasted' | 'typed' | 'sample' | null
   values: FormValues
@@ -45,6 +47,7 @@ interface State {
 
 const EMPTY: State = {
   screen: 'start',
+  fresh: false,
   origin: null,
   values: emptyForm,
   errors: {},
@@ -135,7 +138,7 @@ export function Checker() {
   const update = (changes: Partial<State>) => flushSync(() => setState((current) => ({ ...current, ...changes })))
 
   const go = (next: Screen, changes: Partial<State>, focusId?: string) => {
-    update({ ...changes, screen: next })
+    update({ fresh: false, ...changes, screen: next })
     // The phone's Back button then goes to the screen before, not off the site.
     history.pushState({ screen: next }, '')
     arrive(focusId)
@@ -149,7 +152,7 @@ export function Checker() {
         setReading(false)
         setState((current) => {
           const next = available(event.state?.screen, current)
-          return { ...(next === 'start' ? withoutSample(current) : current), screen: next }
+          return { ...(next === 'start' ? withoutSample(current) : current), screen: next, fresh: false }
         })
       })
       arrive()
@@ -210,6 +213,7 @@ export function Checker() {
       const { values: found, sources: from } = reply
       go('numbers', {
         ...EMPTY,
+        fresh: true,
         origin: 'pasted',
         values: found,
         sources: from,
@@ -307,6 +311,7 @@ export function Checker() {
         extrasOpen={state.extrasOpen}
         checked={state.hasChecked}
         flags={state.flags}
+        fresh={state.fresh}
         onEdit={edit}
         onBack={() => go('start', withoutSample(state))}
         onAnother={startOver}
