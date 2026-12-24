@@ -39,6 +39,7 @@ export const en = {
     replaces: 'This replaces the numbers you entered.',
     tryAgain: 'Try again',
     samples: 'No offer yet? Try a sample',
+    example: 'Example:',
     exampleFrom: 'Example: from this message',
     exampleTo: 'to this answer',
   },

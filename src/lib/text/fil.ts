@@ -43,6 +43,7 @@ export const fil: Text = {
     replaces: 'Papalitan nito ang mga numerong inilagay mo.',
     tryAgain: 'Subukan ulit',
     samples: 'Wala pang offer? May sample dito',
+    example: 'Halimbawa:',
     exampleFrom: 'Halimbawa: kung ganito ang message',
     exampleTo: 'ganito ang sagot',
   },

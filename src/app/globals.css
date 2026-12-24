@@ -28,7 +28,8 @@
   --radius-card: 1.5rem;
   /* Each inner space stops growing on a narrow screen, so enlarged text keeps its room. */
   --card-pad: min(1.25rem, 5.5vw);
-  --press: 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  --soft-stop: cubic-bezier(0.16, 1, 0.3, 1);
+  --press: 150ms var(--soft-stop);
   /* The angle of the yellow marker in the logo. */
   --slant: -14.5deg;
 
@@ -308,6 +309,8 @@ fieldset:disabled button {
   gap: 1.25rem;
   max-width: 40rem;
   margin: 0 auto;
+  /* A screen that slides in must not make the page wider. */
+  overflow-x: clip;
   padding: 1.25rem max(1rem, env(safe-area-inset-right)) 2rem max(1rem, env(safe-area-inset-left));
 }
 
@@ -554,6 +557,20 @@ footer {
   background: var(--panel);
   line-height: 1.75;
   white-space: pre-wrap;
+}
+
+/* The short example on a phone */
+.peek {
+  margin-top: 0.375rem;
+  padding: 0.625rem 0.875rem;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: var(--text-small);
+  line-height: 1.6;
+}
+
+.peek span {
+  color: var(--ink);
 }
 
 /* Warning signs in the text */
@@ -1252,7 +1269,8 @@ footer {
     margin-left: auto;
   }
 
-  .phone-only {
+  .phone-only,
+  .peek {
     display: none;
   }
 
@@ -1357,7 +1375,7 @@ footer {
   }
 }
 
-/* Movement answers a press or a pointer, or shows what was just found in the offer. */
+/* A pointer only changes colours. Movement is at the end of this file. */
 
 @media (hover: hover) {
   .primary:hover {
@@ -1413,33 +1431,60 @@ footer {
   }
 }
 
-/* Yellow is swiped over each number in turn, once, right after an offer is read. The words can be read from the start. */
-@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
-  .fresh .row mark,
-  .fresh .offer-text mark {
-    --turn: 0;
+/* What is new on a screen moves once: numbers get marked, then the bar fills. All words can be read from the start.
+   A screen that someone comes back to has no .fresh, so nothing plays again. */
+@media (prefers-reduced-motion: no-preference) {
+  .from-right {
+    animation: from-right 260ms var(--soft-stop);
+  }
 
+  .from-left {
+    animation: from-left 260ms var(--soft-stop);
+  }
+
+  .fresh .split-bar span {
+    transform-origin: 0 50%;
+    animation: fill 480ms var(--soft-stop) 200ms backwards;
+  }
+
+  /* After the four numbers of the example. */
+  .fresh .example .split-bar span {
+    animation-duration: 600ms;
+    animation-delay: 1200ms;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .fresh .start mark,
+  .fresh .numbers .row mark,
+  .fresh .numbers .offer-text mark {
     background: linear-gradient(var(--mark), var(--mark)) no-repeat;
-    animation: swipe 210ms cubic-bezier(0.16, 1, 0.3, 1) calc(120ms + var(--turn) * 80ms) backwards;
+    animation: swipe 210ms var(--soft-stop) calc(200ms + var(--turn, 0) * 80ms) backwards;
+  }
+
+  /* Slower on the first screen, where it shows what the site does. */
+  .fresh .start mark {
+    animation-duration: 320ms;
+    animation-delay: calc(500ms + var(--turn, 0) * 160ms);
   }
 
   .fresh .row:nth-child(2) mark,
-  .fresh .offer-text mark:nth-of-type(2) {
+  .fresh .numbers .offer-text mark:nth-of-type(2) {
     --turn: 1;
   }
 
   .fresh .row:nth-child(3) mark,
-  .fresh .offer-text mark:nth-of-type(3) {
+  .fresh .numbers .offer-text mark:nth-of-type(3) {
     --turn: 2;
   }
 
   .fresh .row:nth-child(4) mark,
-  .fresh .offer-text mark:nth-of-type(4) {
+  .fresh .numbers .offer-text mark:nth-of-type(4) {
     --turn: 3;
   }
 
   .fresh .row:nth-child(n + 5) mark,
-  .fresh .offer-text mark:nth-of-type(n + 5) {
+  .fresh .numbers .offer-text mark:nth-of-type(n + 5) {
     --turn: 4;
   }
 }
@@ -1451,6 +1496,25 @@ footer {
 
   to {
     background-size: 100% 100%;
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* No fade: the peso amount can be read from the first moment. */
+@keyframes from-right {
+  from {
+    transform: translateX(2.5rem);
+  }
+}
+
+@keyframes from-left {
+  from {
+    transform: translateX(-2.5rem);
   }
 }
 

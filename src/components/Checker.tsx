@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { checkAnswers, type Answers } from '../lib/answers'
 import { emptyForm, scopeReasons, type FieldErrors, type FormValues } from '../lib/form'
@@ -19,9 +19,16 @@ import { StartScreen, type ReadProblem } from './StartScreen'
 
 type Screen = 'start' | 'numbers' | 'result'
 
+const ORDER: Screen[] = ['start', 'numbers', 'result']
+
+/** The next screen comes in from the right, and an earlier one from the left. */
+const sideOf = (from: Screen, to: Screen) =>
+  from === to ? '' : ORDER.indexOf(to) > ORDER.indexOf(from) ? 'from-right' : 'from-left'
+
 interface State {
   screen: Screen
-  /** The numbers were read a moment ago and are on screen for the first time. */
+  side: ReturnType<typeof sideOf>
+  /** What is on screen is new to the borrower, so its numbers get marked and its bar fills. */
   fresh: boolean
   /** Where the numbers came from. Null before there are any. */
   origin: 'pasted' | 'typed' | 'sample' | null
@@ -47,6 +54,7 @@ interface State {
 
 const EMPTY: State = {
   screen: 'start',
+  side: '',
   fresh: false,
   origin: null,
   values: emptyForm,
@@ -121,7 +129,7 @@ function arrive(id = 'screen-title') {
 const never = () => () => {}
 
 export function Checker() {
-  const [state, setState] = useState(EMPTY)
+  const [state, setState] = useState<State>({ ...EMPTY, fresh: true })
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
   // False in the server's HTML. Until the page can respond, the form stays disabled,
@@ -137,8 +145,8 @@ export function Checker() {
   // Rendered at once, so what gets the focus next exists.
   const update = (changes: Partial<State>) => flushSync(() => setState((current) => ({ ...current, ...changes })))
 
-  const go = (next: Screen, changes: Partial<State>, focusId?: string) => {
-    update({ fresh: false, ...changes, screen: next })
+  const go = (next: Screen, changes: Partial<State>, focusId?: string, fresh = false) => {
+    update({ ...changes, screen: next, side: sideOf(screen, next), fresh })
     // The phone's Back button then goes to the screen before, not off the site.
     history.pushState({ screen: next }, '')
     arrive(focusId)
@@ -152,7 +160,13 @@ export function Checker() {
         setReading(false)
         setState((current) => {
           const next = available(event.state?.screen, current)
-          return { ...(next === 'start' ? withoutSample(current) : current), screen: next, fresh: false }
+          return {
+            ...(next === 'start' ? withoutSample(current) : current),
+            screen: next,
+            // A swipe back already slid the page, so it does not slide twice.
+            side: event.hasUAVisualTransition ? '' : sideOf(current.screen, next),
+            fresh: false,
+          }
         })
       })
       arrive()
@@ -160,6 +174,13 @@ export function Checker() {
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
+
+  // Everything is still by then. Without this, turning a tablet would play the example again.
+  useEffect(() => {
+    if (!state.fresh) return
+    const timer = setTimeout(() => setState((current) => ({ ...current, fresh: false })), 2000)
+    return () => clearTimeout(timer)
+  }, [state.fresh, screen])
 
   const check = (from: State) => {
     const { offer, loan, errors } = checkAnswers(answersOf(from))
@@ -175,7 +196,7 @@ export function Checker() {
         open: [],
         outcome: { checked: { loan, offer, reasons: scopeReasons(from.values) }, sample },
         hasChecked: true,
-      })
+      }, undefined, true)
       return
     }
     const wrong = (Object.keys(ROW_BOXES) as RowId[]).filter((row) => ROW_BOXES[row].some((box) => boxes.includes(box)))
@@ -213,14 +234,13 @@ export function Checker() {
       const { values: found, sources: from } = reply
       go('numbers', {
         ...EMPTY,
-        fresh: true,
         origin: 'pasted',
         values: found,
         sources: from,
         offerText: text,
         ...readRows(found, from),
         flags,
-      })
+      }, undefined, true)
       return
     }
     // An earlier offer's numbers must not stay beside a new one that could not be read.
@@ -286,8 +306,14 @@ export function Checker() {
 
   const offerText = origin === 'pasted' ? state.offerText : null
 
+  const show = (content: ReactNode) => (
+    <div key={screen} className={`screen ${state.side} ${state.fresh ? 'fresh' : ''}`}>
+      {content}
+    </div>
+  )
+
   if (screen === 'result' && outcome) {
-    return (
+    return show(
       <ResultScreen
         {...outcome}
         values={values}
@@ -297,11 +323,11 @@ export function Checker() {
         onAddAnswers={addAnswers}
         onChangeNumbers={() => go('numbers', { extrasOpen: true })}
         onAnother={startOver}
-      />
+      />,
     )
   }
   if (screen === 'numbers') {
-    return (
+    return show(
       <NumbersScreen
         form={{ values, errors: state.errors, sources, isPasted: origin === 'pasted', onChange: change }}
         offerText={offerText}
@@ -311,15 +337,14 @@ export function Checker() {
         extrasOpen={state.extrasOpen}
         checked={state.hasChecked}
         flags={state.flags}
-        fresh={state.fresh}
         onEdit={edit}
         onBack={() => go('start', withoutSample(state))}
         onAnother={startOver}
         onSubmit={() => check(state)}
-      />
+      />,
     )
   }
-  return (
+  return show(
     <StartScreen
       ready={ready}
       text={text}
@@ -341,6 +366,6 @@ export function Checker() {
           aside: origin === 'typed' || origin === 'pasted' ? { ...state, aside: null } : state.aside,
         })
       }
-    />
+    />,
   )
 }

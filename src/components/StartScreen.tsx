@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useState, type CSSProperties, type FormEvent } from 'react'
 import { scopeReasons, toLoanInput, type FormValues } from '../lib/form'
 import { MAX_TEXT } from '../lib/paste/extracted'
 import { markNumbers } from '../lib/paste/words'
@@ -135,11 +135,40 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
   )
 }
 
-const EXAMPLE = [
+type Line = readonly [text: string, quote: string, value: number]
+
+const EXAMPLE: Line[] = [
   ['Approved ka na sa P5,000 loan.', 'P5,000', 5000],
   ['Matatanggap mo P3,100.', 'P3,100', 3100],
   ['Bayaran P5,000 after 7 days.', 'P5,000', 5000],
-] as const
+]
+
+/** Two short lines, so the paste box stays in sight on a small phone. */
+const PHONE_EXAMPLE: Line[] = [
+  ['Matatanggap mo P3,100.', 'P3,100', 3100],
+  ['Bayaran P5,000.', 'P5,000', 5000],
+]
+
+/** Lines of a message with their numbers marked. Each mark knows its turn, so they can be marked one after the other. */
+function ExampleLines({ lines }: { lines: Line[] }) {
+  let turn = 0
+  return lines.map(([line, quote, value]) => (
+    <span key={line} lang="fil">
+      {markNumbers(line, [
+        { quote, value },
+        { quote: '7 days', value: 7 },
+      ]).map(({ text, marked }, index) =>
+        marked ? (
+          <mark key={index} style={{ '--turn': turn++ } as CSSProperties}>
+            {text}
+          </mark>
+        ) : (
+          text
+        ),
+      )}{' '}
+    </span>
+  ))
+}
 
 function exampleResult(values: FormValues) {
   const offer = toLoanInput(values)
@@ -156,15 +185,8 @@ function Example() {
   return (
     <aside className="example" aria-labelledby="example-title">
       <h2 id="example-title">{t.exampleFrom}</h2>
-      <p className="offer-text" lang="fil">
-        {EXAMPLE.map(([line, quote, value]) => (
-          <span key={line}>
-            {markNumbers(line, [
-              { quote, value },
-              { quote: '7 days', value: 7 },
-            ]).map(({ text, marked }, index) => (marked ? <mark key={index}>{text}</mark> : text))}
-          </span>
-        ))}
+      <p className="offer-text">
+        <ExampleLines lines={EXAMPLE} />
       </p>
       <h2>{t.exampleTo}</h2>
       <Hero {...example} as="example" />
@@ -191,6 +213,10 @@ export function StartScreen(props: StartScreenProps) {
               {t.start.title}
             </h1>
             <p>{t.start.intro}</p>
+            {/* The same idea on a phone, where the full example has no room. */}
+            <p className="offer-text peek">
+              {t.start.example} <ExampleLines lines={PHONE_EXAMPLE} />
+            </p>
           </div>
         )}
         <FlagCard flags={flags} />
