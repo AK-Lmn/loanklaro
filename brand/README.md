@@ -39,6 +39,7 @@ A borrower reads a loan message with a yellow marker in hand and swipes the numb
 - **Lexend**, for everything. It was drawn to be easy to read, with open letters and clear numbers. It is free under the SIL Open Font License.
 - The peso sign ₱ is in a small second file, `LoanKlaro Peso`. Always load both.
 - Weight 400 to read, 600 for labels and buttons, 700 for titles, the headline and the cost. Nothing heavier.
+- On the site, the letters we use are written into the stylesheet (`src/app/fonts.css`), so nothing shifts while the font loads.
 - Lexend is wide. Check long Filipino titles and buttons at 320px before you ship them.
 - Nothing is smaller than 16px (`type-small`). Many borrowers read this on a small phone, in the sun, in a hurry.
 - Sentence case. No all-capitals labels.
