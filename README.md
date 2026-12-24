@@ -31,7 +31,7 @@ On 24 December 2026 we scored both on 16 made-up offers, 121 fields in all. Ten 
 | Main | 76 of 76 | 44 of 45 | 0 |
 | Backup | 75 of 76 | 40 of 45 | 0 |
 
-Every miss was left blank. Scores move a little between runs: the backup got 44 of 45 on the fresh offers in a second run. We wrote these offers ourselves, so this does not show how well it reads real ones.
+Every miss was left blank. Scores move a little between runs. On 25 December the backup gave one wrong answer: it took the loan amount for the cash received. We added a check for that. In the run after it, the main model got all 121 fields and the backup got 120, with nothing wrong. By then one of the six offers had led to a fix, so they are no longer all new to the code. After the last round of fixes, also on 25 December, the backup got 118 with nothing wrong. The main model got 74 of 76 on the ten offers, with nothing wrong, and then reached its free limit of 100 readings a day, so its other six were not scored again. The app now asks about a fee it is unsure of, which leaves a few more boxes blank. We wrote these offers ourselves, so this does not show how well it reads real ones.
 
 ## The limits it checks
 
@@ -44,19 +44,20 @@ These come from [SEC Memorandum Circular No. 14, s. 2025](https://www.sec.gov.ph
 | Late penalty | 5% a month of the overdue amount |
 | Total cost | 100% of the amount borrowed |
 
-The site gives no pass or fail when these limits may not cover the loan. It says so instead.
+The site gives no pass or fail when the answers put the loan outside these limits. It says so instead. If you are not sure who the lender is, it assumes a lending company and tells you.
 
 ## Privacy
 
 - Pasted text goes to Groq, an AI company in the US, to be read. LoanKlaro does not store it, and there is no database or account.
-- Mobile numbers and email addresses are taken out before sending. Names are not, so the page asks people to remove them.
+- The Philippine mobile numbers and email addresses we find are taken out before sending. Names are not, so the page asks people to remove them, and any number we could miss.
 - Two cookies stay on the device: the chosen language, and how many offers it read today.
 
 ## What it cannot do
 
 - It judges the numbers entered. It cannot tell whether a lender is licensed, so it links to the SEC's lender search.
 - The AI can misread an offer, which is why every number is shown for checking.
-- Free AI readings are limited to 10 a day for each device, and are shared by everyone. When they run out, typing the numbers still works.
+- The warnings about paying first, reading contacts and shaming come from word rules. On 160 made-up messages that were kept apart while writing the rules, they caught 72 of 106 such signs and gave 2 false warnings. No warning does not mean a message is safe.
+- Each device gets 10 finished AI readings a day, from a free quota that everyone shares. When they run out, typing the numbers still works.
 - Results are estimates, not legal advice.
 
 ## Run it
@@ -69,7 +70,7 @@ cp .env.example .env.local   # then paste your key into .env.local
 npm run dev
 ```
 
-`npm test` runs the 2,540 tests. `npm run eval` scores the AI reading and takes about 7 minutes.
+`npm test` runs more than 3,000 tests. `npm run eval` scores the AI reading and takes about 7 minutes.
 
 The rules are in `src/lib/rules`, the reading of offers in `src/lib/paste`, and all the wording in `src/lib/text`.
 
