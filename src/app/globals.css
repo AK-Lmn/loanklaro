@@ -542,8 +542,26 @@ footer {
   gap: 0.75rem;
 }
 
+/* Shaped like the language switch, the other control on the plain ground. */
 .back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
   justify-self: start;
+  min-height: 2.75rem;
+  padding: 0.25rem 1rem 0.25rem 0.75rem;
+  border: 1.5px solid var(--control);
+  border-radius: 0.75rem;
+  background: var(--surface);
+  font-size: var(--text-small);
+  font-weight: 600;
+  text-align: left;
+}
+
+.back .icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
 }
 
 .columns {
@@ -1286,6 +1304,7 @@ footer {
   }
 
   .secondary:hover,
+  .back:hover,
   .choice:hover {
     background: var(--panel);
   }
@@ -1308,6 +1327,7 @@ footer {
 @media (prefers-reduced-motion: no-preference) {
   .primary:active,
   .secondary:active,
+  .back:active,
   .samples button:active {
     transform: scale(0.98);
   }

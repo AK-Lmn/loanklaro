@@ -4,7 +4,7 @@ import type { RedFlag } from '../lib/paste/red-flags'
 import { EXTRAS, paymentRows, rowsFor, type RowId } from '../lib/rows'
 import type { FormState } from './Fields'
 import { FlagCard } from './FlagCard'
-import { Accordion } from './Icons'
+import { Accordion, BackIcon } from './Icons'
 import { RowFields } from './RowFields'
 import { MarkedOffer, OfferPanel, Row } from './Rows'
 import { useText } from './text-context'
@@ -88,7 +88,8 @@ export function NumbersScreen(props: NumbersScreenProps) {
 
   return (
     <div className="numbers">
-      <button type="button" className={`link back ${isPasted ? 'phone-only' : ''}`} onClick={onBack}>
+      <button type="button" className={`back ${isPasted ? 'phone-only' : ''}`} onClick={onBack}>
+        <BackIcon />
         {t.back}
       </button>
       <FlagCard flags={flags} />

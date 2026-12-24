@@ -98,7 +98,7 @@ export const en = {
   },
 
   numbers: {
-    back: 'Back to the paste box',
+    back: 'Back to start',
     compareTitle: 'Are these numbers right?',
     compareText: 'AI can misread. Compare each one with your offer.',
     missingTitle: 'A number is missing',

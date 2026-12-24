@@ -105,7 +105,7 @@ export const fil: Text = {
   },
 
   numbers: {
-    back: 'Bumalik sa paste box',
+    back: 'Bumalik sa simula',
     compareTitle: 'Tama ba ang mga numero?',
     compareText: 'Puwedeng magkamali ng basa ang AI. Ikumpara ang bawat numero sa offer mo.',
     missingTitle: 'May kulang na numero',

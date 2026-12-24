@@ -40,6 +40,12 @@ export const ExternalIcon = () => (
   </Icon>
 )
 
+export const BackIcon = () => (
+  <Icon>
+    <path d="M19 12H5.5M11.5 6l-6 6 6 6" />
+  </Icon>
+)
+
 const ChevronIcon = () => (
   <Icon className="chevron">
     <path d="m6 9.5 6 6 6-6" />

@@ -45,6 +45,12 @@ test('a loan with a guarantor is still covered', () => {
   expect(form).toContain('I took it before April 1, 2026')
 })
 
+test('the way back is a short button with an arrow', () => {
+  const back = numbers().match(/<button[^>]*class="back[^>]*>.*?<\/button>/)?.[0] ?? ''
+  expect(back).toContain('<svg')
+  expect(words(back)).toBe('Back to start')
+})
+
 test('the ticks are only asked about a lending or financing company', () => {
   for (const lender of ['', 'other', 'not-sure'] as const) expect(numbers({ lender })).not.toContain('type="checkbox"')
 })
