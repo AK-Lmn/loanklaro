@@ -60,9 +60,10 @@ A borrower reads a loan message with a yellow marker in hand and swipes the numb
 
 ## Movement
 
-- The marker swipe: right after an offer is read, yellow goes over its numbers one by one, once. It is over in 0.65 seconds.
-- Everything else answers a press or a pointer, and takes `move-time`.
-- Nothing plays on the first screen. The logo swipe is for videos and slides.
+- Movement shows what just happened. Yellow goes over the numbers that were found, the result bar grows to its size, and the next screen slides in.
+- Each one plays once and is over in under a second. The example on the first screen may take 1.8 seconds.
+- The cost in pesos never moves. It can be read at once.
+- A press takes `move-time`. The logo swipe is for videos and slides.
 - With "reduce motion" on, nothing moves and nothing is missing.
 
 ## Words

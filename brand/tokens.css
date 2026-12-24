@@ -44,6 +44,8 @@
   --move-curve: cubic-bezier(0.16, 1, 0.3, 1);
   --move-swipe: 210ms;
   --move-swipe-gap: 80ms;
+  --move-bar: 480ms;
+  --move-screen: 260ms;
   --move-press: 0.98;
 
   --slant: -14.5deg;
