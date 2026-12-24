@@ -1,6 +1,6 @@
 import { statesSeparateFee } from '../lib/answers'
 import { formatPeso } from '../lib/explain'
-import { parseNumber, type FormValues } from '../lib/form'
+import { asksLateBase, parseNumber, type FormValues } from '../lib/form'
 import type { RowId } from '../lib/rows'
 import { ChoiceField, TextField, type FormState } from './Fields'
 import { useText } from './text-context'
@@ -23,7 +23,7 @@ function LenderField({ form }: { form: FormState }) {
           ['not-sure', lender['not-sure']],
         ]}
       />
-      {form.values.lender === 'company' && (
+      {(form.values.lender === 'company' || form.values.lender === 'not-sure') && (
         <fieldset className="ticks">
           <legend>{ticks.label}</legend>
           {TICKS.map((name) => (
@@ -79,7 +79,7 @@ function LateFields({ form }: { form: FormState }) {
               ['', lateUnit.none],
             ]}
           />
-          {form.values.repaymentType === 'equal' && (
+          {asksLateBase(form.values) && (
             <ChoiceField
               form={form}
               name="lateBase"

@@ -133,6 +133,12 @@ function statedRateField(values: FormValues): LoanOffer {
   }
 }
 
+/** A percentage of the loan and one of the late payment are the same when both are the same amount. */
+export function asksLateBase(values: FormValues): boolean {
+  if (values.repaymentType !== 'one') return values.repaymentType === 'equal'
+  return parsePesos(values.totalRepayment) !== parsePesos(values.amountBorrowed)
+}
+
 function lateFields(values: FormValues): LoanOffer {
   if (values.lateStated === 'none') return { latePenaltyRate: { value: 0, unit: 'month' } }
   if (values.lateStated !== 'yes') return {}
@@ -141,7 +147,7 @@ function lateFields(values: FormValues): LoanOffer {
   const perDay = parsePesos(values.latePerDay)
   const once = parsePesos(values.lateOnce)
   const nothingFilledIn = rate === undefined && perDay === undefined && once === undefined
-  const base = (values.repaymentType === 'equal' && values.lateBase) || undefined
+  const base = (asksLateBase(values) && values.lateBase) || undefined
   const rateMissing = rate === undefined && (values.lateUnit !== '' || base !== undefined)
   // A percentage with a bad number must reach the engine even without a unit, so it is reported.
   const unit = values.lateUnit || (Number.isNaN(rate) ? 'month' : undefined)
@@ -158,14 +164,15 @@ export type ScopeReason = 'company' | 'collateral' | 'singleUse' | 'takenBefore'
 /** What the borrower told us that puts the loan outside the SEC limits. */
 export function scopeReasons(values: FormValues): ScopeReason[] {
   if (values.lender === 'other') return ['company']
-  // The ticks are only on screen for a lending or financing company.
-  if (values.lender !== 'company') return []
+  // The ticks are not on screen before a lender is chosen.
+  if (values.lender === '') return []
   return (['collateral', 'singleUse', 'takenBefore'] as const).filter((tick) => values[tick] === 'yes')
 }
 
 function scopeAnswer(values: FormValues): LoanOffer['scopeAnswer'] {
-  if (values.lender === '' || values.lender === 'not-sure') return values.lender || undefined
-  return scopeReasons(values).length > 0 ? 'no' : 'yes'
+  if (values.lender === '') return undefined
+  if (scopeReasons(values).length > 0) return 'no'
+  return values.lender === 'not-sure' ? 'not-sure' : 'yes'
 }
 
 export function toLoanInput(values: FormValues): LoanOffer {
@@ -282,9 +289,9 @@ function unreadableBoxes(values: FormValues): (keyof FormValues)[] {
 
 /** Percentage boxes left blank although the answers beside them describe a percentage. */
 function missingPercentages(values: FormValues): (keyof FormValues)[] {
-  const { lateStated, lateUnit, lateBase, repaymentType, statedPeriod, statedKind } = values
+  const { lateStated, lateUnit, lateBase, statedPeriod, statedKind } = values
   const boxes: (keyof FormValues)[] = []
-  if (lateStated === 'yes' && (lateUnit || (repaymentType === 'equal' && lateBase))) boxes.push('lateRate')
+  if (lateStated === 'yes' && (lateUnit || (asksLateBase(values) && lateBase))) boxes.push('lateRate')
   if (statedPeriod || statedKind) boxes.push('statedRate')
   return boxes.filter((box) => values[box].trim() === '')
 }

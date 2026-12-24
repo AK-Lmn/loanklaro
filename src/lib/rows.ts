@@ -129,9 +129,13 @@ const percent = (value: string) => `${value.replace(/\s*%\s*$/, '')}%`
 function lateValue(values: FormValues, t: Text): string {
   if (values.lateStated === 'none') return t.fields.lateNone
   if (values.lateStated !== 'yes') return t.fields.lateStated['not-stated']
-  const { lateRate, lateUnit, latePerDay, lateOnce } = values
+  const { lateRate, lateUnit, lateBase, latePerDay, lateOnce } = values
   const parts: string[] = []
-  if (lateRate) parts.push(lateUnit ? t.per[lateUnit](percent(lateRate)) : percent(lateRate))
+  if (lateRate) {
+    const rate = lateUnit ? t.per[lateUnit](percent(lateRate)) : percent(lateRate)
+    // Shown, because it can make the penalty look smaller than it is.
+    parts.push(lateBase === 'loan' ? t.fields.lateOnLoan(rate) : rate)
+  }
   if (latePerDay) parts.push(t.per.day(pesos(latePerDay)))
   if (lateOnce) parts.push(t.fields.lateOnceValue(pesos(lateOnce)))
   return parts.join(', ') || t.fields.unclear
@@ -151,7 +155,10 @@ export function rowValue(row: RowId, values: FormValues, t: Text): string {
     case 'installmentEvery': {
       const every = values.installmentEvery
       if (every === '') return ''
-      if (every === 'other') return t.fields.installmentEvery.gap(values.customGap)
+      if (every === 'other') {
+        const gap = parseNumber(values.customGap, 'days')
+        return gap === undefined || Number.isNaN(gap) ? values.customGap : t.fields.installmentEvery.gap(gap)
+      }
       return t.fields.installmentEvery[every]
     }
     case 'statedRate':

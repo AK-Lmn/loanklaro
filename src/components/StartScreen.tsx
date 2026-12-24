@@ -18,6 +18,8 @@ interface StartScreenProps {
   ready: boolean
   text: string
   onText: (text: string) => void
+  /** The Paste button has moved the page. */
+  onPaste: () => void
   reading: boolean
   problem: ReadProblem | null
   flags: RedFlag[]
@@ -37,7 +39,7 @@ function errorWith(text: string): TextError | null {
 
 const canPaste = () => typeof navigator.clipboard?.readText === 'function'
 
-function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onRead, onCancel, onType }: StartScreenProps) {
+function PasteCard({ ready, text, onText, onPaste, reading, problem, replacesAnswers, onRead, onCancel, onType }: StartScreenProps) {
   const t = useText().start
   const [error, setError] = useState<TextError | null>(null)
   const count = (length: number) => length.toLocaleString('en-US')
@@ -70,6 +72,8 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
     } catch {
       setError('pasteBlocked')
       document.getElementById('offerText')?.focus()
+    } finally {
+      onPaste()
     }
   }
 

@@ -51,8 +51,9 @@ test('the way back is a short button with an arrow', () => {
   expect(words(back)).toBe('Back to start')
 })
 
-test('the ticks are only asked about a lending or financing company', () => {
-  for (const lender of ['', 'other', 'not-sure'] as const) expect(numbers({ lender })).not.toContain('type="checkbox"')
+test('the ticks are asked unless the lender alone puts the loan outside the limits', () => {
+  for (const lender of ['company', 'not-sure'] as const) expect(numbers({ lender })).toContain('type="checkbox"')
+  for (const lender of ['', 'other'] as const) expect(numbers({ lender })).not.toContain('type="checkbox"')
 })
 
 describe('the result', () => {
@@ -60,7 +61,7 @@ describe('the result', () => {
     expect(result()).toMatch(/href="https:\/\/www\.sec\.gov\.ph\/[^"]+2026MC-No-14-S-of-2025[^"]+\.pdf"/)
   })
   test('does not present our rounding allowance as an SEC rule', () => {
-    expect(words(result())).toContain('That is our choice, not an SEC rule.')
+    expect(words(result())).toContain('These are our choices, not SEC rules.')
   })
   test('says how to look a lender up', () => {
     expect(words(result())).toContain("Search the app or company name on FLARE, the SEC's site on lenders. No login needed.")
@@ -85,6 +86,11 @@ describe('the result', () => {
     expect(page).toContain('The SEC price limits may not cover this loan')
     expect(page).not.toContain('The four SEC price limits')
     expect(page).toContain('Report a lender to the SEC')
+  })
+  test('a tick counts when the lender is not known', () => {
+    const page = words(result({ lender: 'not-sure', collateral: 'yes' }))
+    expect(page).toContain('It has collateral, so we did not check it against the limits.')
+    expect(page).not.toContain('no collateral')
   })
   test('names the right office for a bank or co-op', () => {
     expect(words(result({ lender: 'other' }))).toContain('Bangko Sentral ng Pilipinas (BSP)')

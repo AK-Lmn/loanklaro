@@ -59,8 +59,10 @@ describe('toLoanInput', () => {
     expect(checkLoan(toLoanInput({ ...fair, lateRate: '' })))
       .toMatchObject({ checks: { latePenalty: { result: 'not-checked', reason: 'cannot-convert' } } })
   })
-  test('the penalty base is only sent for installments', () => {
-    expect(toLoanInput({ ...fair, lateBase: 'loan' }).latePenaltyRate).toMatchObject({ base: undefined })
+  test('the penalty base is only sent when it changes the answer', () => {
+    expect(toLoanInput({ ...fair, lateBase: 'loan' }).latePenaltyRate).toMatchObject({ base: 'loan' })
+    expect(toLoanInput({ ...fair, totalRepayment: '10,000', lateBase: 'loan' }).latePenaltyRate).toMatchObject({ base: undefined })
+    expect(toLoanInput({ ...fair, repaymentType: 'different', lateBase: 'loan' }).latePenaltyRate).toMatchObject({ base: undefined })
     expect(toLoanInput({ ...fair, repaymentType: 'equal', lateBase: 'loan' }).latePenaltyRate).toMatchObject({ base: 'loan' })
   })
   test('text that is not a number is passed on as invalid, never dropped', () => {
@@ -74,16 +76,17 @@ describe('who is lending', () => {
   test('a lending company is covered when nothing is ticked', () => expect(scope({ lender: 'company' })).toBe('yes'))
   test.each(['collateral', 'singleUse', 'takenBefore'] as const)('a tick on %s takes it out', (tick) => {
     expect(scope({ lender: 'company', [tick]: 'yes' })).toBe('no')
+    expect(scope({ lender: 'not-sure', [tick]: 'yes' })).toBe('no')
   })
+  test('not sure stays not sure when nothing is ticked', () => expect(scope({ lender: 'not-sure' })).toBe('not-sure'))
   test('ticks that are not on screen are ignored', () => {
-    expect(scope({ lender: 'not-sure', collateral: 'yes' })).toBe('not-sure')
     expect(scope({ lender: '', collateral: 'yes' })).toBeUndefined()
   })
   test('banks, co-ops and people are not covered', () => expect(scope({ lender: 'other' })).toBe('no'))
   test('the reasons are named, in screen order', () => {
     expect(scopeReasons({ ...fair, takenBefore: 'yes', collateral: 'yes' })).toEqual(['collateral', 'takenBefore'])
     expect(scopeReasons({ ...fair, lender: 'other', collateral: 'yes' })).toEqual(['company'])
-    expect(scopeReasons({ ...fair, lender: 'not-sure', collateral: 'yes' })).toEqual([])
+    expect(scopeReasons({ ...fair, lender: 'not-sure', collateral: 'yes' })).toEqual(['collateral'])
     expect(scopeReasons(fair)).toEqual([])
   })
 })
@@ -142,7 +145,12 @@ describe('fieldErrors', () => {
   })
   test('an answer that is no longer on screen asks for nothing', () => {
     expect(errorsFor({ ...fair, lateStated: 'none', lateRate: '', lateUnit: 'day' })).toEqual({})
-    expect(errorsFor({ ...fair, lateRate: '', lateUnit: '', lateBase: 'loan', lateOnce: '50' })).toEqual({})
+    // With the same amount to pay back as borrowed, the form does not ask what the percentage applies to.
+    const same: Partial<FormValues> = { amountReceived: '9500', totalRepayment: '10000', labelledInterest: '', labelledFees: '' }
+    expect(errorsFor({ ...fair, ...same, lateRate: '', lateUnit: '', lateBase: 'loan', lateOnce: '50' })).toEqual({})
+  })
+  test('one payment that names the base needs the percentage too', () => {
+    expect(errorsFor({ ...fair, lateRate: '', lateUnit: '', lateBase: 'overdue', latePerDay: '10' }).lateRate).toMatch(/percentage/)
   })
   test('the engine never passes a penalty whose percentage is missing', () => {
     expect(checkLoan(toLoanInput({ ...fair, lateRate: '', lateUnit: 'day', lateOnce: '50' })))

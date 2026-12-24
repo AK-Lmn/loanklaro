@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { checkAnswers, type Answers } from '../lib/answers'
 import { emptyForm, scopeReasons, type FieldErrors, type FormValues } from '../lib/form'
@@ -8,7 +8,7 @@ import { afterEdit } from '../lib/paste/after-edit'
 import type { ExtractedOffer } from '../lib/paste/extracted'
 import { fillForm, type Sources } from '../lib/paste/fill-form'
 import { redFlags, type RedFlag } from '../lib/paste/red-flags'
-import { removeContacts } from '../lib/paste/words'
+import { removeContacts } from '../lib/paste/contacts'
 import { checkedRows, EXTRAS, readRows, ROW_BOXES, type RowId } from '../lib/rows'
 import { samples, type Sample } from '../lib/samples'
 import type { Checked } from './Hero'
@@ -27,6 +27,8 @@ const sideOf = (from: Screen, to: Screen) =>
 
 interface State {
   screen: Screen
+  /** When these numbers first came in. Tells the places of an earlier loan in the browser's history from those of this one. */
+  loan: number
   side: ReturnType<typeof sideOf>
   /** What is on screen is new to the borrower, so its numbers get marked and its bar fills. */
   fresh: boolean
@@ -35,7 +37,10 @@ interface State {
   values: FormValues
   errors: FieldErrors
   sources: Sources
-  /** The offer the numbers were read from, exactly as pasted. The box may say something else by now. */
+  /**
+   * The offer the numbers were read from, or that was in the box when the borrower started to type them.
+   * Exactly as pasted. The box may say something else by now.
+   */
   offerText: string
   rows: RowId[]
   missing: RowId[]
@@ -48,12 +53,13 @@ interface State {
   hasChecked: boolean
   /** The borrower has entered or changed a number, which a new reading would replace. */
   edited: boolean
-  /** The borrower's own loan, kept while a sample is open. */
+  /** The borrower's own loan, kept while a sample is open. A sample with changed numbers takes its place. */
   aside: State | null
 }
 
 const EMPTY: State = {
   screen: 'start',
+  loan: 0,
   side: '',
   fresh: false,
   origin: null,
@@ -79,6 +85,9 @@ const answersOf = ({ values, sources, rows, origin }: State): Answers => ({
   rows,
   isPasted: origin === 'pasted',
 })
+
+const DOUBLE_TAP_MS = 500
+const DOUBLE_TAP_PX = 40
 
 // The server gives up after two tries of 8 seconds.
 const READ_TIMEOUT_MS = 18_000
@@ -108,14 +117,17 @@ function reveal(rows: RowId[], state: State): Pick<State, 'open' | 'extrasOpen'>
   }
 }
 
-/** A screen from the browser's history may need numbers that a reload has cleared. */
-function available(wanted: unknown, { origin, outcome }: State): Screen {
-  if (wanted === 'result' && outcome) return 'result'
-  return (wanted === 'result' || wanted === 'numbers') && origin ? 'numbers' : 'start'
+/** Where the borrower was, kept in the browser's history. The first place on the site has none. */
+type Place = (Pick<State, 'screen' | 'loan'> & { index: number }) | null
+
+/** A place in the history may need numbers that a reload, or a newer loan, has replaced. */
+function available(place: Place, { loan, origin, outcome }: State): Screen {
+  if (!place || place.screen === 'start' || place.loan !== loan || !origin) return 'start'
+  return place.screen === 'result' && outcome ? 'result' : 'numbers'
 }
 
 /** Leaving a sample for the start screen brings the borrower's own loan back. */
-const withoutSample = (state: State): State => (state.origin === 'sample' && state.aside) || state
+const withoutSample = (state: State): State => state.aside ?? state
 
 /** Moves the reader to one box, or to the top of a new screen. */
 function arrive(id = 'screen-title') {
@@ -132,6 +144,8 @@ export function Checker() {
   const [state, setState] = useState<State>({ ...EMPTY, fresh: true })
   const [text, setText] = useState('')
   const [reading, setReading] = useState(false)
+  /** The borrower has tried to use the text in the box, so its warnings show from then on, also during another try. */
+  const [warns, setWarns] = useState(false)
   // False in the server's HTML. Until the page can respond, the form stays disabled,
   // so typed answers are never lost or sent anywhere by a plain form submit.
   const ready = useSyncExternalStore(
@@ -141,25 +155,59 @@ export function Checker() {
   )
   const request = useRef<AbortController | null>(null)
   const { screen, values, sources, origin, outcome } = state
+  const lastTap = useRef({ at: -Infinity, x: 0, y: 0 })
+  const hasMoved = useRef(false)
+  /** How many places into the browser's history the borrower is. */
+  const placeIndex = useRef(0)
+
+  /** The second tap of a double tap must not press whatever the first one brought to the same spot. */
+  const ignoreDoubleTap = (event: MouseEvent) => {
+    // A key press or a script.
+    if (event.detail === 0) return
+    const { at, x, y } = lastTap.current
+    const isSameSpot = Math.hypot(event.clientX - x, event.clientY - y) < DOUBLE_TAP_PX
+    if (hasMoved.current && isSameSpot && event.timeStamp - at < DOUBLE_TAP_MS) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    lastTap.current = { at: event.timeStamp, x: event.clientX, y: event.clientY }
+    hasMoved.current = false
+  }
 
   // Rendered at once, so what gets the focus next exists.
   const update = (changes: Partial<State>) => flushSync(() => setState((current) => ({ ...current, ...changes })))
 
+  /** After a tap, something else is under the finger. */
+  const moveTo = (id?: string) => {
+    hasMoved.current = true
+    arrive(id)
+  }
+
   const go = (next: Screen, changes: Partial<State>, focusId?: string, fresh = false) => {
     update({ ...changes, screen: next, side: sideOf(screen, next), fresh })
     // The phone's Back button then goes to the screen before, not off the site.
-    history.pushState({ screen: next }, '')
-    arrive(focusId)
+    placeIndex.current++
+    history.pushState({ screen: next, loan: changes.loan ?? state.loan, index: placeIndex.current } satisfies Place, '')
+    moveTo(focusId)
   }
 
   useEffect(() => {
+    // A reload keeps the history.
+    placeIndex.current = history.state?.index ?? 0
     const onPopState = (event: PopStateEvent) => {
+      const index = event.state?.index ?? 0
+      const wentBack = index < placeIndex.current
+      placeIndex.current = index
+      const wasReading = request.current !== null
+      let isSameStart = false
       request.current?.abort()
       request.current = null
       flushSync(() => {
         setReading(false)
         setState((current) => {
-          const next = available(event.state?.screen, current)
+          const next = available(event.state, current)
+          isSameStart = current.screen === 'start' && next === 'start'
           return {
             ...(next === 'start' ? withoutSample(current) : current),
             screen: next,
@@ -169,6 +217,9 @@ export function Checker() {
           }
         })
       })
+      // The numbers of an earlier offer are gone, so going back over its places shows nothing new. The first
+      // place has no screen of its own, so this always stops there.
+      if (wentBack && isSameStart && !wasReading && event.state?.screen) return history.back()
       arrive()
     }
     window.addEventListener('popstate', onPopState)
@@ -202,11 +253,8 @@ export function Checker() {
     const wrong = (Object.keys(ROW_BOXES) as RowId[]).filter((row) => ROW_BOXES[row].some((box) => boxes.includes(box)))
     update({ ...from, errors, ...reveal(wrong, from) })
     const first = document.querySelector<HTMLElement>('[aria-invalid="true"]')
-    arrive(first?.id || first?.querySelector('input')?.id)
+    moveTo(first?.id || first?.querySelector('input')?.id)
   }
-
-  /** The numbers on hand came from the very text in the box. */
-  const isAlreadyRead = origin === 'pasted' && state.offerText === text
 
   const read = async () => {
     const controller = new AbortController()
@@ -227,24 +275,27 @@ export function Checker() {
     // Cancelled by the borrower.
     if (request.current !== controller) return
     request.current = null
-    flushSync(() => setReading(false))
+    flushSync(() => {
+      setReading(false)
+      setWarns(true)
+    })
 
-    const flags = redFlags(text)
     if (reply.status === 'filled') {
       const { values: found, sources: from } = reply
       go('numbers', {
         ...EMPTY,
+        loan: Date.now(),
         origin: 'pasted',
         values: found,
         sources: from,
         offerText: text,
         ...readRows(found, from),
-        flags,
+        flags: redFlags(text),
       }, undefined, true)
       return
     }
-    // An earlier offer's numbers must not stay beside a new one that could not be read.
-    update({ ...(origin !== 'typed' && !isAlreadyRead && EMPTY), flags, problem: reply.status })
+    // Nothing new to show, so an earlier loan stays as it was.
+    update({ problem: reply.status })
     arrive()
   }
 
@@ -252,20 +303,32 @@ export function Checker() {
     request.current?.abort()
     request.current = null
     flushSync(() => setReading(false))
+    // Another button takes the place of Cancel.
+    hasMoved.current = true
     document.getElementById('offerText')?.focus()
   }
 
   const typeNumbers = () => {
-    // The offer in the box is already read, so its numbers are ready to change.
-    if (isAlreadyRead) return go('numbers', { problem: null })
-    // A warning belongs to the words in the box now, not to an offer that is gone.
-    const warnings = redFlags(text)
-    go('numbers', origin === 'typed' ? { problem: null, flags: warnings } : { ...EMPTY, flags: warnings, origin: 'typed' })
+    // Another offer in the box is another loan. An earlier loan's numbers in its form could give it a false result.
+    const isSameLoan =
+      (origin === 'pasted' && text === state.offerText) ||
+      (origin === 'typed' && (text === state.offerText || text.trim() === ''))
+    setWarns(true)
+    go('numbers', {
+      ...(!isSameLoan && { ...EMPTY, loan: Date.now(), origin: 'typed', offerText: text }),
+      problem: null,
+      // A warning belongs to the words in the box now, not to an offer that is gone.
+      flags: redFlags(text),
+    })
   }
 
   const startOver = () => {
     if (origin === 'sample') return go('start', state.aside ?? EMPTY)
-    setText('')
+    // Another offer may be waiting in the box, not read yet.
+    if (text === state.offerText) {
+      setText('')
+      setWarns(false)
+    }
     go('start', EMPTY)
   }
 
@@ -273,7 +336,7 @@ export function Checker() {
     const changes = reveal([row], state)
     if (screen === 'result') return go('numbers', changes, ROW_BOXES[row][0])
     update(changes)
-    arrive(ROW_BOXES[row][0])
+    moveTo(ROW_BOXES[row][0])
   }
 
   const addAnswers = () => {
@@ -294,8 +357,9 @@ export function Checker() {
       return {
         ...current,
         ...next,
-        // A sample with changed numbers is the borrower's own loan, unless one is already set aside.
-        origin: current.origin === 'sample' && !current.aside ? 'typed' : current.origin,
+        // A sample with changed numbers is the borrower's own loan.
+        ...(current.origin === 'sample' && { origin: 'typed', offerText: text }),
+        aside: null,
         errors,
         open: union(current.open, blanked),
         outcome: null,
@@ -307,7 +371,11 @@ export function Checker() {
   const offerText = origin === 'pasted' ? state.offerText : null
 
   const show = (content: ReactNode) => (
-    <div key={screen} className={`screen ${state.side} ${state.fresh ? 'fresh' : ''}`}>
+    <div
+      key={screen}
+      className={`screen ${state.side} ${state.fresh ? 'fresh' : ''}`}
+      onClickCapture={ignoreDoubleTap}
+    >
       {content}
     </div>
   )
@@ -349,9 +417,12 @@ export function Checker() {
       ready={ready}
       text={text}
       onText={setText}
+      onPaste={() => {
+        hasMoved.current = true
+      }}
       reading={reading}
       problem={state.problem}
-      flags={state.flags.length > 0 ? redFlags(text) : []}
+      flags={warns ? redFlags(text) : []}
       replacesAnswers={state.edited}
       onRead={read}
       onCancel={cancelReading}
@@ -360,6 +431,7 @@ export function Checker() {
         // The optional part stays open, so none of the sample's numbers can hide in someone's own loan.
         check({
           ...EMPTY,
+          loan: Date.now(),
           origin: 'sample',
           values: sample.values,
           extrasOpen: true,
