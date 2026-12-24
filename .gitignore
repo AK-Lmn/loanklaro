@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env*
+*.tsbuildinfo
+next-env.d.ts
+!.env.example
+
+.vercel/
+.claude/
+# Design drafts, kept on this computer.
+design/
