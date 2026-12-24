@@ -1,8 +1,8 @@
-import { statedNominalMonthly, statesRateOverCap, type CapResult, type CheckedLoan, type Rates } from './rules/check'
+import { highestStatedNominal, lowestNominal, statedNominalMonthly, statesRateOverCap, type CapResult, type CheckedLoan, type Rates } from './rules/check'
 import { isOver, SEC_CAPS } from './rules/caps'
 import { checkLatePenalty, type LateCheck } from './rules/late'
-import type { LoanOffer } from './rules/offer'
-import { compoundedMonthly, DAYS_PER_MONTH, straightMonthly } from './rules/rates'
+import { lastPaymentDay, schedule, type LoanOffer } from './rules/offer'
+import { compoundedMonthly, DAYS_PER_MONTH, periodRate, straightMonthly } from './rules/rates'
 import type { ScopeReason } from './form'
 import type { Text } from './text'
 
@@ -97,16 +97,24 @@ function statedText(offer: LoanOffer, t: Text): string {
 
 type Lines = Pick<LimitLine, 'why' | 'short'>
 
-function effectiveLines(result: CapResult, rates: Rates | null, offer: LoanOffer, t: Text): Lines {
+function effectiveLines(result: CapResult, { rates, effectiveAtLeast }: CheckedLoan, offer: LoanOffer, t: Text): Lines {
   const say = t.explain
-  if (!rates) return { why: say.noRate(unevenReason(offer, t)) }
   const cap = SEC_CAPS.effectiveMonthly
   const limit = formatPercent(cap, t)
+  // Read one way, a rate with no period may be just what the amounts come to, so it is not called a conflict.
+  const noPeriod = offer.statedRate?.period === 'not-clear' ? say.effectiveNoPeriod(statedText(offer, t), limit) : null
+  if (!rates) {
+    if (result === 'over') {
+      return { why: say.effectiveOver(say.atLeast(formatPercent(effectiveAtLeast!, t)), timesLimit(effectiveAtLeast!, cap, t)) }
+    }
+    if (result === 'unclear') return { why: noPeriod ?? say.effectiveStated(statedText(offer, t), limit) }
+    return { why: say.noRate(unevenReason(offer, t)) }
+  }
   const real = formatPercent(rates.effectiveStraight, t)
   const short = t.result.perMonth
   if (result === 'over') return { why: say.effectiveOver(real, timesLimit(rates.effectiveStraight, cap, t)), short }
   if (result === 'within') return { why: say.effectiveWithin(real, limit), short }
-  if (!isOver(rates.effectiveHigh, cap)) return { why: say.effectiveConflict(real, statedText(offer, t)) }
+  if (!isOver(rates.effectiveHigh, cap)) return { why: noPeriod ?? say.effectiveConflict(real, statedText(offer, t)) }
   const [low, high] = [formatPercent(rates.effectiveLow, t), formatPercent(rates.effectiveHigh, t)]
   return { why: say.effectiveRange(low, high, limit), short: say.shortRange(low, high, limit) }
 }
@@ -125,14 +133,12 @@ const hasInstallments = (offer: LoanOffer) => offer.repaymentType === 'equal' &&
 
 /** How long a lender may say the loan is: by its exact days, or in whole months or payments. */
 function possibleDays(loan: CheckedLoan, offer: LoanOffer): number[] {
-  const last = lastPaymentDay(loan, offer)
+  const last = lastPaymentDay(schedule(offer))
   // The first payment may be a few days early or late, but the lender still charges for each period.
   if (hasInstallments(offer)) {
     return [loan.termDays, last, loan.termDays - offer.daysToFirstPayment! + offer.daysBetweenInstallments!]
   }
-  const months = Math.round(last / 30.5)
-  const isWholeMonths = Math.abs(last - months * 30.5) <= 1.5
-  return [loan.termDays, last, ...(isWholeMonths ? [months * DAYS_PER_MONTH] : [])]
+  return [loan.termDays, last]
 }
 
 /** The rate the offer states already accounts for every peso that is not a fee, in one of the usual ways to charge it. */
@@ -140,14 +146,24 @@ function isInterestStated(loan: CheckedLoan, offer: LoanOffer): boolean {
   const owed = loan.cost - (offer.labelledFees ?? 0)
   const borrowed = offer.amountBorrowed!
   const count = hasInstallments(offer) ? offer.installmentCount! : 1
-  return possibleDays(loan, offer).some((days) => {
-    const monthly = statedNominalMonthly(offer, days)
-    if (!monthly) return false
-    const total = (monthly * days) / DAYS_PER_MONTH
+  const monthly = statedNominalMonthly(offer)
+  if (!monthly) return false
+  const { value, period } = offer.statedRate!
+  // A year may be counted as 365 days or as 12 months of 30.
+  const rates = period === 'year' ? [monthly, value / 12] : [monthly]
+  const totals = possibleDays(loan, offer).flatMap((days) => rates.map((rate) => (rate * days) / DAYS_PER_MONTH))
+  // 20% for the whole loan is 20% of the amount borrowed, however the payments are spread.
+  if (period === 'term') return Math.abs(borrowed * value - owed) <= roundingPesos(offer)
+  return totals.some((total) => {
     const onWholeLoan = borrowed * total
     const onBalance = (borrowed * total) / -Math.expm1(-count * Math.log1p(total / count)) - borrowed
     return [onWholeLoan, onBalance].some((interest) => Math.abs(interest - owed) <= roundingPesos(offer))
   })
+}
+
+/** The highest fair reading of the interest rate. A stated rate may come to more than the pesos do. */
+function highestNominal(rates: Rates, offer: LoanOffer): number {
+  return Math.max(rates.nominalHigh, statedNominalMonthly(offer) === null ? 0 : highestStatedNominal(offer))
 }
 
 /** The numbers are complete, and only the way of counting decides which side of the limit they are on. */
@@ -155,12 +171,12 @@ function isCountingOnly(id: LimitId, loan: CheckedLoan, offer: LoanOffer): boole
   const { rates, cost, termDays } = loan
   if (!rates) return false
   if (id === 'effective') {
-    if (statesRateOverCap(offer, termDays)) return false
+    if (statesRateOverCap(offer)) return false
     return !isOver(rates.effectiveLow, SEC_CAPS.effectiveMonthly) && isOver(rates.effectiveHigh, SEC_CAPS.effectiveMonthly)
   }
-  if (id !== 'nominal' || !isOver(rates.nominalHigh, SEC_CAPS.nominalMonthly)) return false
+  if (id !== 'nominal' || !isOver(highestNominal(rates, offer), SEC_CAPS.nominalMonthly)) return false
   if (offer.statedRate?.kind === 'not-clear' || offer.statedRate?.period === 'not-clear') return false
-  if (!hasInstallments(offer) && termDays === lastPaymentDay(loan, offer)) return false
+  if (!hasInstallments(offer) && termDays === lastPaymentDay(schedule(offer))) return false
   return !hasUnlabelled(cost, offer) || isInterestStated(loan, offer)
 }
 
@@ -171,39 +187,55 @@ function isLabelProblem(loan: CheckedLoan, offer: LoanOffer): boolean {
   return hasUnlabelled(cost, offer) && !isInterestStated(loan, offer)
 }
 
+/**
+ * The lowest interest rate to show. The lowest reading of a stated rate decides the result, but readers expect
+ * 0.3% a day to be 9% a month. The lowest one is shown only when the two are on different sides of the limit.
+ */
+function lowestInterest(offer: LoanOffer): number {
+  const { pesos, stated } = lowestNominal(offer)
+  if (stated < pesos) return pesos
+  const usual = statedNominalMonthly(offer) ?? 0
+  return isOver(usual, SEC_CAPS.nominalMonthly) && !isOver(stated, SEC_CAPS.nominalMonthly) ? stated : usual
+}
+
 function nominalLines(result: CapResult, loan: CheckedLoan, offer: LoanOffer, t: Text): Lines {
   const say = t.explain
   const { rates, cost } = loan
   const cap = SEC_CAPS.nominalMonthly
   const limit = formatPercent(cap, t)
   const percent = (rate: number) => formatPercent(rate, t)
-  const stated = statedNominalMonthly(offer, loan.termDays) ?? 0
-  const low = Math.max(rates?.nominalLow ?? 0, stated)
+  const { pesos, stated } = lowestNominal(offer)
+  const low = lowestInterest(offer)
 
   if (result === 'over') {
-    const over = low === stated ? say.statedOver : say.pesosOver
+    const over = stated >= pesos ? say.statedOver : say.pesosOver
     return { why: over(percent(low), timesLimit(low, cap, t)), short: say.shortRate(percent(low), limit) }
   }
-  if (!rates) return { why: say.noRate(unevenReason(offer, t)) }
+  if (!rates || result === 'not-checked') return { why: say.noRate(unevenReason(offer, t)) }
+  const highest = highestNominal(rates, offer)
   if (result === 'within') {
-    if (stated > rates.nominalHigh) return { why: say.statedWithin(percent(stated), limit) }
+    if (highest > rates.nominalHigh) return { why: say.statedWithin(percent(highest), limit) }
     if (rates.nominalHigh === 0) return { why: cost > 0 ? say.allFees : say.noInterest }
     return { why: say.interestAtMost(percent(rates.nominalHigh), limit) }
   }
 
-  if (!isOver(rates.nominalHigh, cap)) {
+  if (!isOver(highest, cap)) {
     // The pesos pass, so a stated rate with a part missing is what blocks it.
     const { value, kind } = offer.statedRate!
     if (kind === 'nominal') return { why: say.noPeriod(formatStated(value, t), limit) }
     return { why: say.noKind(statedText(offer, t), limit) }
   }
 
-  const high = percent(rates.nominalHigh)
+  const high = percent(highest)
   let range = low > 0 ? say.between(percent(low), high) : say.upTo(high)
-  if (stated > rates.nominalLow) range = say.statedUpTo(percent(stated), high)
+  // Not when both come to the same rate.
+  if (isOver(stated, pesos)) range = say.statedUpTo(percent(low), high)
 
   let why = say.labels(range, limit)
-  if (hasInstallments(offer)) {
+  if (!isOver(rates.nominalHigh, cap)) {
+    // The pesos pass. Only the days a stated rate is charged for decide it.
+    why = say.countingDays(range, limit)
+  } else if (hasInstallments(offer)) {
     const both = hasUnlabelled(cost, offer) && !isInterestStated(loan, offer)
     why = both ? say.labelsAndCounting(range, limit) : say.counting(range, limit)
   } else if (isCountingOnly('nominal', loan, offer)) {
@@ -263,11 +295,10 @@ function overSummary(loan: CheckedLoan, limits: LimitLine[], offer: LoanOffer, t
   const lead = () => {
     switch (first!.id) {
       case 'effective':
-        return say.overEffective(howFarOver(loan.rates!.effectiveStraight, SEC_CAPS.effectiveMonthly, t))
-      case 'nominal': {
-        const low = Math.max(loan.rates?.nominalLow ?? 0, statedNominalMonthly(offer, loan.termDays) ?? 0)
-        return say.overNominal(howFarOver(low, SEC_CAPS.nominalMonthly, t))
-      }
+        if (!loan.rates) return say.overEffective(say.atLeast(howFarOver(loan.effectiveAtLeast!, SEC_CAPS.effectiveMonthly, t)))
+        return say.overEffective(howFarOver(loan.rates.effectiveStraight, SEC_CAPS.effectiveMonthly, t))
+      case 'nominal':
+        return say.overNominal(howFarOver(lowestInterest(offer),SEC_CAPS.nominalMonthly, t))
       case 'total':
         return say.overTotal
       case 'late': {
@@ -343,29 +374,99 @@ function questionsFor(loan: CheckedLoan, offer: LoanOffer, t: Text): Questions |
   }
   const interestMayBeOver = checks?.nominal === 'unclear' && isOver(rates!.nominalHigh, SEC_CAPS.nominalMonthly)
   // An answer that is already in would change nothing.
-  const isRateStated = statedNominalMonthly(offer, loan.termDays) !== null
+  const isRateStated = statedNominalMonthly(offer) !== null
   const isEffectiveStated = offer.statedRate?.kind === 'effective' && offer.statedRate.period !== 'not-clear'
   if (interestMayBeOver && hasInstallments(offer) && !isRateStated) unclear.push(say.askCounting)
-  if (isEffectiveStated && checks?.effective === 'unclear' && statesRateOverCap(offer, loan.termDays)) {
-    unclear.push(say.askWhich(statedText(offer, t), formatPercent(rates!.effectiveStraight, t)))
+  if (rates && isEffectiveStated && checks?.effective === 'unclear' && statesRateOverCap(offer)) {
+    unclear.push(say.askWhich(statedText(offer, t), formatPercent(rates.effectiveStraight, t)))
   }
-  if ((!rates || checks?.effective === 'unclear') && !isEffectiveStated) unclear.push(say.askRate)
+  const isRateOpen = checks?.effective === 'unclear' || (!rates && checks?.effective !== 'over')
+  if (isRateOpen && !isEffectiveStated) unclear.push(say.askRate)
 
   const items = [...missing, ...unclear]
   if (items.length === 0) return null
   return { kind: unclear.length > 0 ? 'unclear' : 'missing', items }
 }
 
-const PERIOD_DAYS = { day: 1, week: 7, month: DAYS_PER_MONTH, year: 12 * DAYS_PER_MONTH }
+const PERIOD_DAYS = { day: [1], week: [7], month: [DAYS_PER_MONTH], year: [365, 12 * DAYS_PER_MONTH] }
 
-/** 0.01 percentage point, the same rounding the limits allow. */
-const isSame = (a: number, b: number) => Math.abs(a - b) <= 0.0001 + 1e-9
+/** Half of the last decimal the offer gives, so 9.05% may be stated as 9.1%. A whole number is taken as exact. */
+function statedRounding(value: number): number {
+  const decimals = String(Number((value * 100).toFixed(6))).split('.')[1]?.length ?? 0
+  return decimals > 0 ? 0.5 / 10 ** (decimals + 2) : 0
+}
+
+/** The rate really paid per period, if each payment were `pesos` higher. */
+function paidPerPeriod(loan: CheckedLoan, offer: LoanOffer, pesos: number): number {
+  const { payment, count, even, entered } = schedule(offer)
+  const firstAfter = even ? 1 : entered.daysToFirst / entered.daysPerPeriod
+  return periodRate(loan.netReceived, payment + pesos, count, firstAfter)
+}
+
+/**
+ * A stated rate beside the one really paid, both per month, once for each fair way to count.
+ * A pair always counts the same days on both sides: 28% for 28 days is not 30%, although both can be called 30% a month.
+ */
+function ratePairs(loan: CheckedLoan, offer: LoanOffer, value: number, perPeriod: number): [stated: number, paid: number][] {
+  const { effectiveStraight, effectiveCompounded } = loan.rates!
+  const { kind, period } = offer.statedRate!
+  const plan = schedule(offer)
+  // An effective rate may be stated straight or compounded, so either one counts.
+  const compare = (statedDays: number, paid: { straight: number; compounded: number }): [number, number][] => [
+    [straightMonthly(value, statedDays), paid.straight],
+    ...(kind === 'nominal' ? [] : [[compoundedMonthly(value, statedDays), paid.compounded] as [number, number]]),
+  ]
+  if (period === 'term' && hasInstallments(offer)) {
+    return possibleDays(loan, offer).flatMap((days) => compare(days, { straight: effectiveStraight, compounded: effectiveCompounded }))
+  }
+  return [plan.daysPerPeriod, plan.entered.daysPerPeriod].flatMap((gap) => {
+    const paid = { straight: straightMonthly(perPeriod, gap), compounded: compoundedMonthly(perPeriod, gap) }
+    return (period === 'term' || period === 'not-clear' ? [gap] : PERIOD_DAYS[period]).flatMap((days) => compare(days, paid))
+  })
+}
+
+/** How the rate the offer states compares with the amounts. Null when the way of counting or rounding could explain the gap. */
+function compareStated(loan: CheckedLoan, offer: LoanOffer): 'same' | 'lower' | 'higher' | null {
+  const { effectiveLow, effectiveHigh, periodRate: perPeriod } = loan.rates!
+  const { value, kind, period } = offer.statedRate!
+  if (period === 'term' && hasInstallments(offer)) {
+    // The plain meaning is pesos: 20% of 10,000 is 2,000, however the payments are spread.
+    const extra = value * offer.amountBorrowed! - loan.cost
+    if (Math.abs(extra) <= roundingPesos(offer)) return 'same'
+    if (extra < 0) return 'lower'
+    // Any other kind of rate may count what is still owed, and then it comes to more than its pesos.
+    if (kind === 'nominal') return 'higher'
+  } else {
+    // Each payment may be rounded by a peso. isOver also allows the 0.01 point it allows for a limit.
+    const lowest = ratePairs(loan, offer, value, paidPerPeriod(loan, offer, -1))
+    const highest = ratePairs(loan, offer, value, paidPerPeriod(loan, offer, 1))
+    if (lowest.some(([stated, low], index) => !isOver(low, stated) && !isOver(stated, highest[index]![1]))) return 'same'
+  }
+  const pairs = ratePairs(loan, offer, value, perPeriod)
+  const rounded = ratePairs(loan, offer, value - statedRounding(value), perPeriod)
+  // With several payments, the dates of the payments also decide what is really paid.
+  if (hasInstallments(offer)) {
+    if (isOver(effectiveLow, Math.max(...pairs.map(([stated]) => stated)))) return 'lower'
+    return isOver(Math.min(...rounded.map(([stated]) => stated)), effectiveHigh) ? 'higher' : null
+  }
+  if (pairs.every(([stated, paid]) => isOver(paid, stated))) return 'lower'
+  return rounded.every(([stated, paid]) => isOver(stated, paid)) ? 'higher' : null
+}
+
+/** The loan is over a limit that the stated rate keeps to. Then even a gap of one peso is worth showing. */
+function isOverStatedLimit({ checks }: CheckedLoan, offer: LoanOffer): boolean {
+  const { kind } = offer.statedRate!
+  if (kind !== 'nominal' && checks?.effective === 'over' && !statesRateOverCap(offer)) return true
+  if (kind === 'effective' || checks?.nominal !== 'over') return false
+  const { stated } = lowestNominal({ ...offer, statedRate: { ...offer.statedRate!, kind: 'nominal' } })
+  return !isOver(stated, SEC_CAPS.nominalMonthly)
+}
 
 function statedRateSentence(loan: CheckedLoan, offer: LoanOffer, t: Text): string | undefined {
   const say = t.explain
   const { rates, checks } = loan
   if (!offer.statedRate) return undefined
-  const { value, kind, period } = offer.statedRate
+  const { period } = offer.statedRate
   const says = (period === 'not-clear' ? say.saysNoPeriod : say.says)(statedText(offer, t))
   if (!rates) return say.noCompare(says)
 
@@ -374,21 +475,15 @@ function statedRateSentence(loan: CheckedLoan, offer: LoanOffer, t: Text): strin
   // The line for this limit already explains the conflict.
   if (checks?.effective === 'unclear' && !isOver(rates.effectiveHigh, SEC_CAPS.effectiveMonthly)) return undefined
 
-  const days = period === 'term' ? loan.termDays : PERIOD_DAYS[period]
-  const straight = straightMonthly(value, days)
-  // An effective rate may be stated straight or compounded, so either one counts.
-  const compounded = kind === 'nominal' ? straight : compoundedMonthly(value, days)
-  const matches =
-    isSame(straight, rates.effectiveStraight) || (kind !== 'nominal' && isSame(compounded, rates.effectiveCompounded))
-  if (matches) return say.matches(says)
-  if (Math.max(straight, compounded) < rates.effectiveLow) return say.reallyPay(says, real)
-  if (Math.min(straight, compounded) > rates.effectiveHigh && !isInterestStated(loan, offer)) return say.checkAmounts(says, real)
+  const compared = compareStated(loan, offer)
+  if (compared === 'same' && !isOverStatedLimit(loan, offer)) return say.matches(says)
+  if (compared === 'same' || compared === 'lower') return say.reallyPay(says, real)
+  if (compared === 'higher' && !isInterestStated(loan, offer)) {
+    if (period !== 'term' || !hasInstallments(offer)) return say.checkAmounts(says, real)
+    // These were compared in pesos. The rates per month may look the same.
+    return say.checkPesos(says, formatPeso(offer.statedRate.value * offer.amountBorrowed!), formatPeso(loan.cost))
+  }
   return say.comesTo(says, real)
-}
-
-function lastPaymentDay(loan: CheckedLoan, offer: LoanOffer): number {
-  if (offer.repaymentType !== 'equal') return offer.termDays!
-  return offer.daysToFirstPayment! + offer.daysBetweenInstallments! * (offer.installmentCount! - 1)
 }
 
 const ORDER: CapResult[] = ['over', 'unclear', 'not-checked', 'within']
@@ -398,7 +493,7 @@ const ORDER: CapResult[] = ['over', 'unclear', 'not-checked', 'within']
  * and `reasons` what the borrower ticked that puts the loan outside the limits.
  */
 export function explain(loan: CheckedLoan, offer: LoanOffer, reasons: ScopeReason[], t: Text): Explanation {
-  const { checks, rates } = loan
+  const { checks } = loan
   const allPass = loan.verdict === 'within-caps'
   const line = (id: LimitId, result: CapResult, { why, short = why }: Lines): LimitLine => ({
     id,
@@ -409,7 +504,7 @@ export function explain(loan: CheckedLoan, offer: LoanOffer, reasons: ScopeReaso
   })
   const limits = checks
     ? [
-        line('effective', checks.effective, effectiveLines(checks.effective, rates, offer, t)),
+        line('effective', checks.effective, effectiveLines(checks.effective, loan, offer, t)),
         line('nominal', checks.nominal, nominalLines(checks.nominal, loan, offer, t)),
         line('total', checks.totalCost, totalLines(checks.totalCost, loan, offer, t)),
         line('late', checks.latePenalty.result, lateLines(checks.latePenalty, offer, t)),
@@ -424,6 +519,6 @@ export function explain(loan: CheckedLoan, offer: LoanOffer, reasons: ScopeReaso
     assumed: assumedFor(loan, t),
     statedRate: statedRate && capitalize(statedRate),
     questions: questionsFor(loan, offer, t),
-    lastPaymentDay: lastPaymentDay(loan, offer),
+    lastPaymentDay: lastPaymentDay(schedule(offer)),
   }
 }

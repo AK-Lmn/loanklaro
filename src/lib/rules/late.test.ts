@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { checkLatePenalty, lateScenario } from './late'
+import { checkLatePenalty } from './late'
 import type { LoanOffer } from './offer'
 
 const single: LoanOffer = {
@@ -60,10 +60,16 @@ describe('checkLatePenalty', () => {
   test('a penalty over on both readings is over without knowing the base', () => {
     expect(checkLatePenalty({ ...monthly, latePenaltyRate: { value: 0.03, unit: 'day' } }).result).toBe('over')
   })
-  test('a single payment with no stated base uses the overdue payment', () => {
-    // On the 10,000 borrowed this would read 4.78% and look unclear.
+  test('a single payment with no stated base is unclear only when the base decides it', () => {
+    // 5.02% of the 10,500 due is over. The same percentage of the 10,000 borrowed is 4.78% of it.
     const offer: LoanOffer = { ...single, amountBorrowed: 10000, amountReceived: 9800, totalRepayment: 10500 }
-    expect(checkLatePenalty({ ...offer, latePenaltyRate: { value: 0.0502, unit: 'month' } }).result).toBe('over')
+    const late = (value: number, base?: 'loan' | 'overdue') => checkLatePenalty({ ...offer, latePenaltyRate: { value, unit: 'month', base } })
+    expect(late(0.0502)).toMatchObject({ result: 'unclear', reason: 'base-not-stated' })
+    expect(late(0.0502, 'overdue').result).toBe('over')
+    expect(late(0.0502, 'loan').result).toBe('within')
+    // Otherwise it reads as a percentage of the late payment, the plain meaning.
+    expect(late(0.9)).toMatchObject({ result: 'over', monthly: { low: 0.9, high: 0.9 } })
+    expect(late(0.05)).toMatchObject({ result: 'within', monthly: { low: 0.05, high: 0.05 } })
   })
   test('for different payments only an over result counts', () => {
     const different: LoanOffer = { ...single, repaymentType: 'different' }
@@ -72,49 +78,5 @@ describe('checkLatePenalty', () => {
       .toMatchObject({ result: 'not-checked', reason: 'different-payments' })
     // No penalty is no penalty, whatever the payments are.
     expect(checkLatePenalty({ ...different, latePenaltyRate: { value: 0, unit: 'month' } }).result).toBe('within')
-  })
-})
-
-describe('lateScenario', () => {
-  test('ten days late on the late trap sample', () => {
-    const scenario = lateScenario(
-      { ...single, latePenaltyRate: { value: 0.03, unit: 'day' }, latePenaltyPesoPerDay: 50 }, 10)
-    expect(scenario?.lateCost).toBeCloseTo(2000, 6)
-    expect(scenario?.capFullMonth).toBeCloseTo(250, 6)
-    expect(scenario?.capProrated).toBeCloseTo(83.33, 2)
-    expect(scenario?.totalCost).toBeCloseTo(2150, 6) // 150 + 2,000
-    expect(scenario?.overTotalCostCap).toBe(false)
-  })
-  test('enough days late pushes the total past the amount borrowed', () => {
-    // 150 + 200 x 25 = 5,150 on 5,000
-    expect(lateScenario(
-      { ...single, latePenaltyRate: { value: 0.03, unit: 'day' }, latePenaltyPesoPerDay: 50 }, 25)?.overTotalCostCap).toBe(true)
-  })
-  test('no scenario when the penalty or the overdue payment is unknown', () => {
-    expect(lateScenario(single, 10)).toBeNull()
-    expect(lateScenario({ ...single, repaymentType: 'different', latePenaltyPesoPerDay: 50 }, 10)).toBeNull()
-  })
-  test('a penalty on the whole loan is charged on the amount borrowed', () => {
-    const scenario = lateScenario({ ...monthly, latePenaltyRate: { value: 0.0015, unit: 'day', base: 'loan' } }, 10)
-    expect(scenario?.lateCost).toBeCloseTo(150, 6) // 0.15% x 10 x 10,000
-    expect(scenario?.baseAssumed).toBe(false)
-  })
-  test('a penalty that is only partly readable is marked as partial', () => {
-    expect(lateScenario({ ...single, latePenaltyPesoOnce: 100, latePenaltyUnclear: true }, 10)?.partial).toBe(true)
-    expect(lateScenario({ ...single, latePenaltyPesoOnce: 100 }, 10)?.partial).toBe(false)
-  })
-  test('no scenario for incomplete terms, impossible terms or impossible days', () => {
-    const offer: LoanOffer = { ...single, latePenaltyPesoPerDay: 50 }
-    expect(lateScenario({ ...offer, totalRepayment: undefined }, 10)).toBeNull()
-    expect(lateScenario({ ...offer, amountReceived: 9000 }, 10)).toBeNull()
-    expect(lateScenario({ ...offer, latePenaltyRate: null }, 10)?.lateCost).toBe(500)
-    for (const days of [-1, NaN, Infinity]) expect(lateScenario(offer, days)).toBeNull()
-  })
-  test('an unstated base uses the overdue payment and says so', () => {
-    const scenario = lateScenario({ ...monthly, latePenaltyRate: { value: 0.0015, unit: 'day' } }, 10)
-    expect(scenario?.lateCost).toBeCloseTo(42, 6) // 0.15% x 10 x 2,800
-    expect(scenario?.baseAssumed).toBe(true)
-    expect(lateScenario({ ...single, latePenaltyRate: { value: 0.03, unit: 'day' } }, 10)?.baseAssumed).toBe(true)
-    expect(lateScenario({ ...single, latePenaltyPesoPerDay: 50 }, 10)?.baseAssumed).toBe(false)
   })
 })

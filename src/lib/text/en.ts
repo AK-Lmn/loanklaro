@@ -149,7 +149,7 @@ export const en = {
       15: 'Every 15 days',
       30: 'Every month',
       other: 'Other',
-      gap: (days: string) => `Every ${days} days`,
+      gap: (days: number) => (days === 1 ? 'Every day' : `Every ${days} days`),
     },
     customGap: { label: 'Days between payments' },
     daysToFirstPayment: { label: 'Days until your first payment', hint: 'Count from the day you get the cash.' },
@@ -218,13 +218,14 @@ export const en = {
     lateBase: {
       label: 'The percentage applies to',
       overdue: 'The late payment',
-      loan: 'The whole loan',
+      loan: 'The loan amount',
       none: 'Not stated',
     },
     latePerDay: { label: 'Penalty per day in pesos' },
     lateOnce: { label: 'One-time late fee' },
     lateNone: 'None',
     unclear: 'Not clear',
+    lateOnLoan: (rate: string) => `${rate} of the loan amount`,
     lateOnceValue: (pesos: string) => `${pesos} once`,
     daysUnit: 'days',
   },
@@ -288,7 +289,11 @@ export const en = {
     cashConflict: (stated: string, left: string) =>
       `The offer says you get ${stated}, but its deductions leave ${left}. Ask the lender which is right.`,
     chargeUntimed: () => 'The offer does not say when you pay this charge. Ask if it is taken from the cash.',
+    oldLoan: (amount: string) => `${amount} of this pays your old loan, which is not a cost of this one. Enter the cash you get plus ${amount}.`,
+    missedCharge: () => 'We may have missed this charge. If you pay it yourself, enter it here. If not, enter 0.',
     lessDeducted: (borrowed: string, deducted: string) => `Worked out: ${borrowed} less ${deducted} deducted.`,
+    nothingTakenOff: () => 'The offer says nothing is taken off, so this is the whole loan.',
+    countFromTerm: () => 'Worked out from how long the loan runs and how often you pay.',
     takeOff: () => 'Take these deductions off the loan amount.',
     cashNotInText: () => 'Not in your text. Type what reaches you after anything is deducted, or ask the lender.',
     keepSeparate: (fees: string) => `Do not take off the ${fees} you pay separately. We count it for you.`,
@@ -349,15 +354,15 @@ export const en = {
     howCost:
       'The cost is everything you pay minus the cash you get. The monthly rate compares that cost with the cash you get, scaled to 30 days. With several payments you owe less after each one, so the rate is counted on what you still owe. That makes it higher than the cost divided by the cash and scaled to 30 days.',
     howRate: (rate: string, low: string, high: string) =>
-      `For this loan that is ${rate}. Payments every 28 to 31 days count as monthly. Counted in the other ways we check, compounded and on the exact payment dates, the rate is ${low === high ? 'the same.' : `between ${low} and ${high}. The result is unclear when these fall on different sides of the limit.`}`,
+      `For this loan that is ${rate}. 28 to 31 days count as one month, and up to four months are counted the same way. Counted in the other ways we check, compounded and on the exact payment dates, the rate is ${low === high ? 'the same.' : `between ${low} and ${high}. The result is unclear when these fall on different sides of the limit.`}`,
     howLimits:
       'The limits are 6% interest a month, 12% a month with fees, 5% a month on a late payment, and a total cost no higher than the amount borrowed. They cover loans from lending and financing companies that you can spend on anything, without collateral, of up to ₱10,000 for up to 4 months. They are set by',
     howRounding:
-      'We still count a rate up to 0.01 points over a limit as within it, to allow for rounding. That is our choice, not an SEC rule.',
+      'We still count a rate up to 0.01 points over a limit as within it, to allow for rounding. If the offer states an interest rate within the limit, and the interest differs from it only by rounding to whole pesos, up to half a peso for each payment, we use the stated rate. These are our choices, not SEC rules.',
     howFees:
       'A lender can call interest a fee. The monthly interest check then misses it, but the monthly rate with fees still counts it. The SEC bans relabelling fees, splitting a loan, changing its length or faking collateral to get around the limits.',
     howUneven:
-      'Loans with unequal payments, or a first payment on an odd date, get no rate check here, even when they look very expensive.',
+      'Loans with unequal payments, or a first payment on an odd date, never get a pass on the monthly rate here. We call the rate over the limit only when it is over however we count it.',
   },
 
   explain: {
@@ -390,7 +395,7 @@ export const en = {
     interestUnknown: 'We do not know how much of the cost is interest. That limit is 6% a month.',
     notClear: (names: string) => `The offer is not clear enough to rule it out. Unclear: ${names}.`,
     countingOnly: (names: string) => `Over or within the limit, depending on how this is counted: ${names}.`,
-    notRated: (reason: string) => `${reason}, so we cannot work out a monthly rate. This is not a pass.`,
+    notRated: (reason: string) => `${reason}, so we could not check the monthly rate in full. This is not a pass.`,
     allPass: 'All four limits pass.',
     threePass: 'The late penalty was not checked. The other three limits pass.',
     notLicence: 'This does not mean the lender is licensed. Check that first.',
@@ -410,10 +415,10 @@ export const en = {
       `We assumed ${company ? 'a lending or financing company, ' : ''}${noFees ? 'no extra fees, ' : ''}no collateral, cash for any use, and a loan taken, renewed or restructured on or after April 1, 2026.`,
     noFeesCounted: 'No extra fees are counted. If there are any, it costs more.',
 
-    // Why there is no monthly rate. The start of a sentence.
+    // Why the rate is not checked in full. The start of a sentence.
     oddFirst: 'The wait for the first payment does not match the gap between payments',
     unequal: 'The payments are not equal',
-    noRate: (reason: string) => `${reason}, so a monthly rate cannot be worked out here.`,
+    noRate: (reason: string) => `${reason}, so we could not check this limit in full.`,
 
     // Short lines in the list of limits.
     interestUpTo: (high: string, limit: string) =>
@@ -431,6 +436,10 @@ export const en = {
     effectiveWithin: (rate: string, limit: string) => `${rate} a month on the cash you get. The limit is ${limit}.`,
     effectiveConflict: (rate: string, stated: string) =>
       `Your amounts come to ${rate} a month, but the offer states ${stated}. Check the amounts, or ask the lender which is right.`,
+    effectiveStated: (stated: string, limit: string) =>
+      `The offer states ${stated}. The limit with fees is ${limit} a month.`,
+    effectiveNoPeriod: (rate: string, limit: string) =>
+      `The offer says ${rate} without saying per day, month or loan. The limit with fees is ${limit} a month. Ask the lender which one it is.`,
     effectiveRange: (low: string, high: string, limit: string) =>
       `Between ${low} and ${high} a month, depending on how it is counted. The limit is ${limit}.`,
 
@@ -454,7 +463,7 @@ export const en = {
     counting: (range: string, limit: string) =>
       `${range}, depending on whether it is counted on the whole loan or on what you still owe. The limit is ${limit}.`,
     countingDays: (range: string, limit: string) =>
-      `${range}, depending on whether the days are counted exactly or as one month. The limit is ${limit}.`,
+      `${range}, depending on whether the days are counted exactly or in whole months. The limit is ${limit}.`,
     labelsAndCounting: (range: string, limit: string) =>
       `${range}, depending on which charges are interest and on whether it is counted on the whole loan or on what you still owe. The limit is ${limit}.`,
 
@@ -469,7 +478,7 @@ export const en = {
     lateWithin: (rate: string, limit: string) => `${rate} a month of the late payment. The limit is ${limit}.`,
     lateNone: 'The offer says there is no late penalty.',
     lateBase: (low: string, high: string, limit: string) =>
-      `Between ${low} and ${high} a month, depending on whether it is charged on the late payment or the whole loan. The limit is ${limit} of the late payment. Ask the lender which one it is.`,
+      `Between ${low} and ${high} a month, depending on whether it is charged on the late payment or the loan amount. The limit is ${limit} of the late payment. Ask the lender which one it is.`,
     lateDifferent:
       'The payments differ, so the penalty cannot be compared with each one. Ask the lender for the penalty on each payment in pesos.',
     lateCannot:
@@ -481,18 +490,20 @@ export const en = {
     says: (rate: string) => `The offer says ${rate}`,
     saysNoPeriod: (rate: string) => `The offer says ${rate}, without saying per day, month or loan`,
     noCompare: (says: string) =>
-      `${says}. It cannot be compared with your amounts, because there is no monthly rate for this loan.`,
+      `${says}. It cannot be compared with your amounts, because we have no exact monthly rate for this loan.`,
     comesTo: (says: string, rate: string) => `${says}. Your amounts come to ${rate} a month on the cash you get.`,
     matches: (says: string) => `${says}, and your amounts match it.`,
     reallyPay: (says: string, rate: string) => `${says}. You really pay ${rate} a month on the cash you get.`,
     checkAmounts: (says: string, rate: string) =>
       `${says}, but your amounts come to ${rate} a month. Check the amounts you entered.`,
+    checkPesos: (says: string, stated: string, cost: string) =>
+      `${says}, which is ${stated}, but the cost comes to ${cost}. Check the amounts you entered.`,
 
     // Questions for the lender.
     askSplit: (cost: string) => `How much of the ${cost} is interest, and how much is fees?`,
     askFees: 'Are there other fees I pay separately?',
     askLate: 'What is the penalty if I pay late?',
-    askLateBase: 'Is the late penalty charged on the late payment, or on the whole loan?',
+    askLateBase: 'Is the late penalty charged on the late payment, or on the loan amount?',
     askLateDay: 'How much in pesos is the penalty for paying one day late?',
     askLateEach: 'How much in pesos is the late penalty on each payment?',
     askCounting: 'Is the interest counted on the whole loan, or on what I still owe?',

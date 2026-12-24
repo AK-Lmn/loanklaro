@@ -149,6 +149,15 @@ describe('outOfScopeReasons', () => {
   test('4 monthly payments entered 31 days apart stay in scope', () => {
     expect(outOfScopeReasons({ ...monthly, daysBetweenInstallments: 31, daysToFirstPayment: 31 })).toEqual([])
   })
+  test('the real last day decides, unless every wait is in whole months', () => {
+    const reasons = (gap: number, first: number, count = 4) =>
+      outOfScopeReasons({ ...monthly, installmentCount: count, daysBetweenInstallments: gap, daysToFirstPayment: first })
+    expect(reasons(31, 28)).toEqual([])
+    expect(reasons(31, 62, 3)).toEqual([])
+    expect(reasons(31, 33)).toEqual(['term-too-long']) // Day 126.
+    expect(reasons(30, 33)).toEqual([]) // Day 123.
+    expect(reasons(28, 32)).toEqual([])
+  })
   test('only a clear no takes a loan out of scope', () => {
     expect(outOfScopeReasons({ ...single, scopeAnswer: 'no' })).toEqual(['answered-no'])
     expect(outOfScopeReasons({ ...single, scopeAnswer: 'not-sure' })).toEqual([])

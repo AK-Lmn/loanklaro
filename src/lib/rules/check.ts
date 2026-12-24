@@ -1,8 +1,10 @@
-import { isCostOver, isOver, SEC_CAPS } from './caps'
+import { FLOAT_NOISE, isCostOver, isOver, SEC_CAPS } from './caps'
 import { cleanOffer, type LoanInput } from './clean'
 import { checkLatePenalty, type LateCheck } from './late'
 import {
+  asWholeMonths,
   findProblems,
+  lastPaymentDay,
   loanCost,
   missingAnswers,
   netReceived,
@@ -60,8 +62,10 @@ export interface CheckedLoan {
   scopeAssumed: boolean
   /** Nobody said whether fees were paid separately. Say so beside the verdict. */
   separateFeesAssumedZero: boolean
-  /** Null when payments are uneven. */
+  /** Null when payments are uneven, unless they are equal and the rate is over the limit however it is counted. */
   rates: Rates | null
+  /** For payments of different sizes: the rate if every peso were paid on the last day. The real one is no lower. */
+  effectiveAtLeast: number | null
   /** Null when the loan is out of scope. */
   checks: CapChecks | null
 }
@@ -69,43 +73,116 @@ export interface CheckedLoan {
 export type LoanCheck =
   { status: 'needs-answers'; missing: (keyof LoanOffer)[] } | { status: 'invalid'; problems: Problem[] } | CheckedLoan
 
-function statedPeriodDays(offer: LoanOffer, termDays: number): number | null {
-  const days = { day: 1, week: 7, month: DAYS_PER_MONTH, term: termDays, year: 12 * DAYS_PER_MONTH, 'not-clear': null }
-  return offer.statedRate ? days[offer.statedRate.period] : null
+/**
+ * Days until the first payment, on the rounded gap. A first payment on an odd date
+ * is counted the longest fair way: a longer loan has a lower rate.
+ */
+function roundedFirst({ even, daysPerPeriod, entered }: Schedule): number {
+  if (even) return daysPerPeriod
+  const { daysToFirst } = entered
+  return Math.max(daysToFirst, asWholeMonths(daysToFirst), (daysToFirst * daysPerPeriod) / entered.daysPerPeriod)
+}
+
+/**
+ * The longest fair length of the loan, so interest is called over only when every reading is.
+ * Interest may be charged for full periods even when the first payment comes early.
+ */
+function longestTerm(plan: Schedule, shortestFirst = plan.daysPerPeriod): number {
+  const { daysPerPeriod, count } = plan
+  const toFirst = Math.max(shortestFirst, roundedFirst(plan))
+  return Math.max(plan.termDays, lastPaymentDay(plan), toFirst + daysPerPeriod * (count - 1))
+}
+
+function statedPeriodDays(offer: LoanOffer): number | null {
+  if (!offer.statedRate) return null
+  const term = longestTerm(schedule(offer))
+  return { day: 1, week: 7, month: DAYS_PER_MONTH, term, year: 365, 'not-clear': null }[offer.statedRate.period]
 }
 
 /** The interest rate the offer states, per 30 days. Null unless its kind and period are both clear. */
-export function statedNominalMonthly(offer: LoanOffer, termDays: number): number | null {
-  const days = statedPeriodDays(offer, termDays)
+export function statedNominalMonthly(offer: LoanOffer): number | null {
+  const days = statedPeriodDays(offer)
   if (offer.statedRate?.kind !== 'nominal' || days === null) return null
   return straightMonthly(offer.statedRate.value, days)
 }
 
-/** The offer states a rate without its kind or period, and one fair reading breaks the interest cap. */
-function mayStateInterestOverCap(offer: LoanOffer, termDays: number): boolean {
-  if (!offer.statedRate || offer.statedRate.kind === 'effective') return false
-  const { value, period } = offer.statedRate
-  const days = statedPeriodDays(offer, termDays)
-  // With no period, read it as per month or for the whole loan, the two usual meanings.
-  const readings = period === 'not-clear' ? [value, straightMonthly(value, termDays)] : [straightMonthly(value, days!)]
-  return isOver(Math.max(...readings), SEC_CAPS.nominalMonthly)
+/** The lowest fair reading of the interest rate the offer states, per 30 days. Zero when it states none. */
+function lowestStated(offer: LoanOffer, plan: Schedule): number {
+  const stated = statedNominalMonthly(offer) ?? 0
+  if (!['day', 'week', 'year'].includes(offer.statedRate?.period ?? '')) return stated
+  // These charge for the real days, and those may count as whole months. A first payment
+  // far too early is no short month, so there the wait is not stretched to a full period.
+  const longest = longestTerm(plan, plan.even ? plan.daysPerPeriod : 0)
+  return (stated * lastPaymentDay(plan)) / longest
 }
 
-/** The offer itself states a rate that breaks the effective cap however it is read. */
-export function statesRateOverCap(offer: LoanOffer, termDays: number): boolean {
-  const days = statedPeriodDays(offer, termDays)
-  if (!offer.statedRate || offer.statedRate.kind === 'nominal' || days === null) return false
+/**
+ * The interest in pesos, before the lender rounded it. Only when the offer states a rate within the limit
+ * and that rate comes to these pesos: 6% of 1,025 is 61.50, charged as 62.
+ * More than one amount when several ways to count the days fit.
+ */
+function unroundedInterest(interest: number, offer: LoanOffer, plan: Schedule): number[] {
+  const cap = SEC_CAPS.nominalMonthly + FLOAT_NOISE
+  const monthly = statedNominalMonthly(offer)
+  const isWholePesos = Math.abs(interest - Math.round(interest)) < FLOAT_NOISE
+  if (monthly === null || lowestStated(offer, plan) > cap || !isWholePesos) return [interest]
+
+  const { value, period } = offer.statedRate!
+  // A year may also be counted as 12 months of 30 days.
+  const rates = period === 'year' && value / 12 <= cap ? [monthly, value / 12] : [monthly]
+  const possibleDays = [plan.daysPerPeriod * plan.count, lastPaymentDay(plan), longestTerm(plan)]
+  const shares = period === 'term' ? [value] : possibleDays.flatMap((days) => rates.map((rate) => (rate * days) / DAYS_PER_MONTH))
+  // Each payment may be rounded by half a peso.
+  const exact = shares
+    .map((share) => offer.amountBorrowed! * share)
+    .filter((pesos) => Math.abs(interest - pesos) <= plan.count / 2 + FLOAT_NOISE)
+  return exact.length > 0 ? exact : [interest]
+}
+
+/**
+ * The lowest fair reading of the interest rate, from the pesos the offer calls interest
+ * and from the rate it states. Neither needs a payment schedule.
+ */
+export function lowestNominal(offer: LoanOffer): { pesos: number; stated: number } {
+  const plan = schedule(offer)
+  const interest = Math.min(...unroundedInterest(offer.labelledInterest ?? 0, offer, plan))
+  return {
+    pesos: (interest / offer.amountBorrowed!) * (DAYS_PER_MONTH / longestTerm(plan)),
+    stated: lowestStated(offer, plan),
+  }
+}
+
+/** The shortest fair length of the loan, for the highest reading of a rate for the whole loan. */
+function shortestTerm(plan: Schedule): number {
+  return Math.min(plan.termDays, lastPaymentDay(plan))
+}
+
+/** With no period, a rate is read as per month or for the whole loan, the two usual meanings. */
+const usualPeriods = (offer: LoanOffer) => [DAYS_PER_MONTH, shortestTerm(schedule(offer))]
+
+/** The highest fair reading of the stated rate per 30 days, taken as interest unless the offer calls it effective. */
+export function highestStatedNominal(offer: LoanOffer): number {
+  if (!offer.statedRate || offer.statedRate.kind === 'effective') return 0
+  const { value, period } = offer.statedRate
+  const days = period === 'term' ? shortestTerm(schedule(offer)) : statedPeriodDays(offer)
+  return Math.max(...(days === null ? usualPeriods(offer) : [days]).map((each) => straightMonthly(value, each)))
+}
+
+/** The offer itself states a rate that breaks the effective cap, for at least one period it may be meant for. */
+export function statesRateOverCap(offer: LoanOffer): boolean {
+  if (!offer.statedRate || offer.statedRate.kind === 'nominal') return false
   const { value } = offer.statedRate
-  const lowest = Math.min(straightMonthly(value, days), compoundedMonthly(value, days))
-  return isOver(lowest, SEC_CAPS.effectiveMonthly)
+  const days = statedPeriodDays(offer)
+  return (days === null ? usualPeriods(offer) : [days]).some((period) =>
+    isOver(Math.min(straightMonthly(value, period), compoundedMonthly(value, period)), SEC_CAPS.effectiveMonthly),
+  )
 }
 
 function computeRates(offer: LoanOffer, plan: Schedule): Rates {
   const borrowed = offer.amountBorrowed!
-  const { count, daysPerPeriod, payment, termDays } = plan
-  const enteredTermDays = plan.entered.daysToFirst + plan.entered.daysPerPeriod * (count - 1)
-
-  const possibleInterest = Math.max(0, loanCost(offer) - (offer.labelledFees ?? 0))
+  const { count, daysPerPeriod, payment } = plan
+  const notFees = Math.max(0, loanCost(offer) - (offer.labelledFees ?? 0))
+  const possibleInterest = Math.max(...unroundedInterest(notFees, offer, plan))
 
   const ratesFor = (gap: number, first: number) => {
     const effective = periodRate(netReceived(offer), payment, count, first / gap)
@@ -117,44 +194,45 @@ function computeRates(offer: LoanOffer, plan: Schedule): Rates {
       nominal: straightMonthly(nominal, gap),
     }
   }
-  const rounded = ratesFor(daysPerPeriod, daysPerPeriod)
+  const rounded = ratesFor(daysPerPeriod, roundedFirst(plan))
   const entered = ratesFor(plan.entered.daysPerPeriod, plan.entered.daysToFirst)
   const effectiveReadings = [rounded.straight, rounded.compounded, entered.straight, entered.compounded]
-  const effectiveStraight = rounded.straight
+  // Odd dates are not whole months, so the headline is on the real dates.
+  const headline = plan.even ? rounded : entered
 
   return {
-    periodRate: rounded.period,
-    effectiveStraight,
-    effectiveCompounded: rounded.compounded,
+    periodRate: headline.period,
+    effectiveStraight: headline.straight,
+    effectiveCompounded: headline.compounded,
     effectiveLow: Math.min(...effectiveReadings),
     effectiveHigh: Math.max(...effectiveReadings),
-    capMultiple: effectiveStraight / SEC_CAPS.effectiveMonthly,
-    nominalLow: ((offer.labelledInterest ?? 0) / borrowed) * (DAYS_PER_MONTH / Math.max(termDays, enteredTermDays)),
+    capMultiple: headline.straight / SEC_CAPS.effectiveMonthly,
+    nominalLow: lowestNominal(offer).pesos,
     nominalHigh: Math.max(rounded.nominal, entered.nominal),
-    statedNominalMonthly: statedNominalMonthly(offer, termDays),
+    statedNominalMonthly: statedNominalMonthly(offer),
   }
 }
 
-function checkEffective(rates: Rates, statedOverCap: boolean): CapResult {
+function checkEffective(offer: LoanOffer, rates: Rates, even: boolean): CapResult {
   if (isOver(rates.effectiveLow, SEC_CAPS.effectiveMonthly)) return 'over'
   // The pesos may have been entered wrong, so a stated rate that contradicts them blocks a pass.
-  if (statedOverCap || isOver(rates.effectiveHigh, SEC_CAPS.effectiveMonthly)) return 'unclear'
-  return 'within'
+  if (statesRateOverCap(offer)) return 'unclear'
+  if (!even) return 'not-checked'
+  return isOver(rates.effectiveHigh, SEC_CAPS.effectiveMonthly) ? 'unclear' : 'within'
 }
 
-function checkNominal(offer: LoanOffer, rates: Rates | null, termDays: number): CapResult {
-  // A stated interest rate is the contract rate, so it counts even when no rate can be worked out.
-  const atLeast = Math.max(rates?.nominalLow ?? 0, statedNominalMonthly(offer, termDays) ?? 0)
-  if (isOver(atLeast, SEC_CAPS.nominalMonthly)) return 'over'
-  if (!rates) return 'not-checked'
-  const maybeOver = isOver(rates.nominalHigh, SEC_CAPS.nominalMonthly) || mayStateInterestOverCap(offer, termDays)
-  return maybeOver ? 'unclear' : 'within'
+function checkNominal(offer: LoanOffer, rates: Rates, even: boolean): CapResult {
+  const { pesos, stated } = lowestNominal(offer)
+  if (isOver(Math.max(pesos, stated), SEC_CAPS.nominalMonthly)) return 'over'
+  if (!even) return 'not-checked'
+  // The stated rate counts too, even without its kind or period: one fair reading over the cap blocks a pass.
+  return isOver(Math.max(rates.nominalHigh, highestStatedNominal(offer)), SEC_CAPS.nominalMonthly) ? 'unclear' : 'within'
 }
 
 function decide(checks: CapChecks, even: boolean): Verdict {
   const results = [checks.effective, checks.nominal, checks.totalCost, checks.latePenalty.result]
   if (results.includes('over')) return 'over-cap'
-  if (!even) return 'rate-not-checked'
+  if (!even && checks.effective !== 'unclear') return 'rate-not-checked'
   if (results.includes('unclear')) return 'may-be-over-cap'
   if (results.includes('not-checked')) return 'within-caps-so-far'
   return 'within-caps'
@@ -170,16 +248,17 @@ export function checkLoan(input: LoanInput): LoanCheck {
 
   const plan = schedule(offer)
   const cost = loanCost(offer)
-  const rates = plan.even ? computeRates(offer, plan) : null
+  const rates = computeRates(offer, plan)
+  const isDifferent = offer.repaymentType === 'different'
+  const isRateSure = plan.even || (!isDifferent && isOver(rates.effectiveLow, SEC_CAPS.effectiveMonthly))
   const outOfScope = outOfScopeReasons(offer)
-  const statedOverCap = statesRateOverCap(offer, plan.termDays)
   const checks: CapChecks | null =
     outOfScope.length > 0
       ? null
       : {
-          effective: rates ? checkEffective(rates, statedOverCap) : 'not-checked',
-          nominal: checkNominal(offer, rates, plan.termDays),
-          totalCost: isCostOver(cost, offer.amountBorrowed!) ? 'over' : 'within',
+          effective: checkEffective(offer, rates, plan.even),
+          nominal: checkNominal(offer, rates, plan.even),
+          totalCost: isCostOver(cost, offer.amountBorrowed!, plan.count) ? 'over' : 'within',
           latePenalty: checkLatePenalty(offer),
         }
 
@@ -193,7 +272,8 @@ export function checkLoan(input: LoanInput): LoanCheck {
     outOfScope,
     scopeAssumed: offer.scopeAnswer === 'not-sure',
     separateFeesAssumedZero: offer.paidSeparately === undefined,
-    rates,
+    rates: isRateSure ? rates : null,
+    effectiveAtLeast: isDifferent ? rates.effectiveLow : null,
     checks,
   }
 }

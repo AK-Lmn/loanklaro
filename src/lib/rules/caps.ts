@@ -20,9 +20,10 @@ const TOLERANCE = 0.0001
 /** Absorbs floating-point noise, so a value exactly on a limit counts as within it. */
 export const FLOAT_NOISE = 1e-9
 
-/** In whole centavos. The limit is an amount of pesos, so it needs no rounding allowance. */
-export function isCostOver(cost: number, amountBorrowed: number): boolean {
-  return Math.round(cost * 100) > Math.round(amountBorrowed * SEC_CAPS.totalCost * 100)
+/** In whole centavos. Each payment may be rounded by half a centavo, so one payment gets no allowance. */
+export function isCostOver(cost: number, amountBorrowed: number, payments: number): boolean {
+  const centavosOver = Math.round(cost * 100) - Math.round(amountBorrowed * SEC_CAPS.totalCost * 100)
+  return centavosOver > payments / 2
 }
 
 export function isOver(rate: number, cap: number): boolean {

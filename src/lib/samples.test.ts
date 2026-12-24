@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest'
 import { formatPeso } from './explain'
 import { toLoanInput } from './form'
+import { SEC_CAPS } from './rules/caps'
 import { checkLoan } from './rules/check'
-import { lateScenario } from './rules/late'
 import { samples } from './samples'
 import { TEXT } from './text'
 
@@ -37,9 +37,11 @@ test.each(['en', 'fil'] as const)('the fixed %s texts match the engine', (lang) 
     if (offer.labelledFees) expect(note).toContain(formatPeso(offer.labelledFees))
     if (id === 'predatory') expect(name).toContain(formatPeso(run(id).cost))
     if (id !== 'late-trap') continue
-    const scenario = lateScenario(offer, 10)!
-    expect(late).toContain(formatPeso(scenario.lateCost))
-    expect(late).toContain(formatPeso(scenario.capFullMonth))
-    expect(late).toContain(formatPeso(Math.round(scenario.capProrated)))
+    // Ten days late: 3% of the payment a day, plus 50 pesos a day.
+    const overdue = offer.totalRepayment!
+    const limit = overdue * SEC_CAPS.lateMonthly
+    expect(late).toContain(formatPeso(10 * (offer.latePenaltyRate!.value * overdue + offer.latePenaltyPesoPerDay!)))
+    expect(late).toContain(formatPeso(limit))
+    expect(late).toContain(formatPeso(Math.round(limit / 3)))
   }
 })

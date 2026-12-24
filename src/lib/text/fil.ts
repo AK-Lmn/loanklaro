@@ -156,7 +156,7 @@ export const fil: Text = {
       15: 'Tuwing 15 araw',
       30: 'Buwan-buwan',
       other: 'Iba pa',
-      gap: (days) => `Tuwing ${days} araw`,
+      gap: (days) => (days === 1 ? 'Araw-araw' : `Tuwing ${days} araw`),
     },
     customGap: { label: 'Ilang araw ang pagitan ng mga hulog' },
     daysToFirstPayment: {
@@ -233,13 +233,14 @@ export const fil: Text = {
     lateBase: {
       label: 'Saan kinukuwenta ang porsiyento?',
       overdue: 'Sa late na bayad',
-      loan: 'Sa buong loan',
+      loan: 'Sa halagang inutang',
       none: 'Hindi nakasulat',
     },
     latePerDay: { label: 'Penalty bawat araw sa piso' },
     lateOnce: { label: 'Isang beses na late fee' },
     lateNone: 'Wala',
     unclear: 'Di malinaw',
+    lateOnLoan: (rate) => `${rate} ng halagang inutang`,
     lateOnceValue: (pesos) => `${pesos} isang beses`,
     daysUnit: 'araw',
   },
@@ -300,7 +301,11 @@ export const fil: Text = {
       `Sabi sa offer, ${stated} ang makukuha mo, pero ${left} ang matitira pagkatapos ng mga kaltas. Itanong sa lender kung alin ang tama.`,
     chargeUntimed: () =>
       'Hindi sinabi sa offer kung kailan babayaran ang singil na ito. Itanong kung ikakaltas ito sa cash.',
+    oldLoan: (amount) => `Ang ${amount} nito ay pambayad sa luma mong utang. Hindi iyon gastos ng loan na ito. Ilagay ang cash na makukuha mo at idagdag ang ${amount}.`,
+    missedCharge: () => 'Baka may singil dito na hindi namin nakuha. Kung ikaw ang magbabayad, ilagay dito. Kung hindi, ilagay ang 0.',
     lessDeducted: (borrowed, deducted) => `Kinuwenta namin: ${borrowed}, bawas ang ${deducted} na kaltas.`,
+    nothingTakenOff: () => 'Sabi sa offer, walang ibabawas, kaya buong loan ito.',
+    countFromTerm: () => 'Kinuwenta namin mula sa haba ng loan at kung gaano kadalas ang hulog.',
     takeOff: () => 'Ibawas ang mga kaltas na ito sa halaga ng loan.',
     cashNotInText: () =>
       'Wala ito sa text mo. Ilagay kung magkano ang makukuha mo pagkatapos ng mga kaltas, o itanong sa lender.',
@@ -364,15 +369,15 @@ export const fil: Text = {
     howCost:
       'Ang gastos ay ang lahat ng babayaran mo, bawas ang makukuha mong cash. Ikinukumpara ng buwanang rate ang gastos na iyon sa makukuha mong cash, para sa 30 araw. Kung hulugan, lumiliit ang utang mo sa bawat hulog, kaya sa natitira mong utang kinukuwenta ang rate. Kaya mas mataas ito kaysa kung hahatiin lang ang gastos sa cash at kukuwentahin para sa 30 araw.',
     howRate: (rate, low, high) =>
-      `Sa loan na ito, ${rate} iyon. Binibilang na buwanan ang bayad tuwing 28 hanggang 31 araw. ${low === high ? 'Pareho rin ang rate sa iba pang paraan ng pagkuwenta (compounded, at sa eksaktong petsa ng bayad).' : `Sa iba pang paraan ng pagkuwenta (compounded, at sa eksaktong petsa ng bayad), nasa ${low} hanggang ${high} ang rate. Di malinaw ang resulta kapag may pasok at may lampas sa mga iyon.`}`,
+      `Sa loan na ito, ${rate} iyon. Isang buwan ang bilang sa 28 hanggang 31 araw, at ganito rin hanggang apat na buwan. ${low === high ? 'Pareho rin ang rate sa iba pang paraan ng pagkuwenta (compounded, at sa eksaktong petsa ng bayad).' : `Sa iba pang paraan ng pagkuwenta (compounded, at sa eksaktong petsa ng bayad), nasa ${low} hanggang ${high} ang rate. Di malinaw ang resulta kapag may pasok at may lampas sa mga iyon.`}`,
     howLimits:
       'Ito ang mga limit: 6% na interest bawat buwan, 12% bawat buwan kasama ang fees, 5% bawat buwan sa late na bayad, at kabuuang gastos na hindi hihigit sa inutang. Para ito sa mga loan mula sa lending at financing company na puwedeng gamitin sa kahit ano, walang sangla, hanggang ₱10,000 at hanggang 4 na buwan. Nakasulat ito sa',
     howRounding:
-      'Itinuturing pa rin naming pasok ang rate na lampas nang hanggang 0.01 percentage point, dahil sa pag-round. Kami ang nagpasya niyan, hindi ang SEC.',
+      'Itinuturing pa rin naming pasok ang rate na lampas nang hanggang 0.01 percentage point, dahil sa pag-round. Kung pasok sa limit ang interest rate na nakasulat sa offer, at naiiba lang ang interest dahil ni-round ito sa buong piso, hanggang kalahating piso sa bawat hulog, ang nakasulat na rate ang ginagamit namin. Kami ang nagpasya ng mga ito, hindi ang SEC.',
     howFees:
       'Puwedeng tawaging fee ng lender ang interest. Hindi iyon makikita sa check ng buwanang interest, pero kasama pa rin iyon sa buwanang rate + fees. Bawal sa SEC ang pagpapalit ng tawag sa fees, paghahati ng loan, pagbabago sa haba nito o pekeng sangla para makaiwas sa mga limit.',
     howUneven:
-      'Hindi chine-check dito ang rate ng mga loan na iba-iba ang hulog, o hindi tugma ang petsa ng unang hulog, kahit mukhang napakamahal ng mga ito.',
+      'Kung iba-iba ang hulog ng loan, o hindi tugma ang petsa ng unang hulog, hindi namin sinasabing pasok ang buwanang rate nito. Sinasabi lang naming lampas ito kapag lampas ito sa lahat ng paraan ng pagkuwenta namin.',
   },
 
   explain: {
@@ -406,7 +411,7 @@ export const fil: Text = {
       `May hindi malinaw sa offer, kaya hindi namin masabi kung pasok ito sa limit. Di malinaw: ${names}.`,
     countingOnly: (names) => `Depende sa paraan ng pagkuwenta kung pasok o lampas ito sa limit: ${names}.`,
     notRated: (reason) =>
-      `${reason}, kaya hindi namin makuwenta ang buwanang rate. Hindi ibig sabihin nito na pasok ang loan sa limit.`,
+      `${reason}, kaya hindi namin lubusang na-check ang buwanang rate. Hindi ibig sabihin nito na pasok ang loan sa limit.`,
     allPass: 'Pasok sa lahat ng apat na limit.',
     threePass: 'Hindi na-check ang late penalty. Pasok sa tatlo pang limit.',
     notLicence: 'Hindi ito patunay na lisensyado ang lender. I-check muna iyon.',
@@ -427,7 +432,7 @@ export const fil: Text = {
 
     oddFirst: 'Hindi tugma ang tagal bago ang unang hulog sa pagitan ng mga hulog',
     unequal: 'Hindi pare-pareho ang mga hulog',
-    noRate: (reason) => `${reason}, kaya hindi namin makuwenta rito ang buwanang rate.`,
+    noRate: (reason) => `${reason}, kaya hindi namin lubusang na-check ang limit na ito.`,
 
     interestUpTo: (high, limit) =>
       `Hindi pa alam kung magkano sa gastos ang interest. Baka umabot ito sa ${high} bawat buwan. ${limit} lang ang limit.`,
@@ -442,6 +447,10 @@ export const fil: Text = {
     effectiveWithin: (rate, limit) => `${rate} bawat buwan batay sa makukuha mong cash. ${limit} ang limit.`,
     effectiveConflict: (rate, stated) =>
       `${rate} bawat buwan ang kuwenta sa mga inilagay mo, pero ${stated} ang nakasulat sa offer. I-check ang mga halaga, o itanong sa lender kung alin ang tama.`,
+    effectiveStated: (stated, limit) =>
+      `${stated} ang nakasulat sa offer. ${limit} bawat buwan ang limit kasama ang fees.`,
+    effectiveNoPeriod: (rate, limit) =>
+      `${rate} ang nakasulat sa offer, pero hindi sinabi kung bawat araw, bawat buwan o para sa buong loan. ${limit} bawat buwan ang limit kasama ang fees. Itanong sa lender kung alin dito.`,
     effectiveRange: (low, high, limit) =>
       `Nasa ${low} hanggang ${high} bawat buwan, depende sa paraan ng pagkuwenta. ${limit} ang limit.`,
 
@@ -465,7 +474,7 @@ export const fil: Text = {
     counting: (range, limit) =>
       `${range}, depende kung sa buong loan o sa natitira mong utang ito kinukuwenta. ${limit} ang limit.`,
     countingDays: (range, limit) =>
-      `${range}, depende kung eksaktong bilang ng araw o isang buwan ang gagamitin sa pagkuwenta. ${limit} ang limit.`,
+      `${range}, depende kung eksaktong bilang ng araw o buong buwan ang gagamitin sa pagkuwenta. ${limit} ang limit.`,
     labelsAndCounting: (range, limit) =>
       `${range}, depende kung alin sa mga singil ang interest at kung sa buong loan o sa natitira mong utang ito kinukuwenta. ${limit} ang limit.`,
 
@@ -480,7 +489,7 @@ export const fil: Text = {
     lateWithin: (rate, limit) => `${rate} ng late na bayad bawat buwan. ${limit} ang limit.`,
     lateNone: 'Nakasulat sa offer na walang late penalty.',
     lateBase: (low, high, limit) =>
-      `Nasa ${low} hanggang ${high} bawat buwan, depende kung sa late na bayad o sa buong loan ito kinukuwenta. ${limit} ng late na bayad ang limit. Itanong sa lender kung alin dito.`,
+      `Nasa ${low} hanggang ${high} bawat buwan, depende kung sa late na bayad o sa halagang inutang ito kinukuwenta. ${limit} ng late na bayad ang limit. Itanong sa lender kung alin dito.`,
     lateDifferent:
       'Iba-iba ang mga hulog, kaya hindi namin maikumpara ang penalty sa bawat isa. Itanong sa lender kung magkano sa piso ang penalty sa bawat hulog.',
     lateCannot:
@@ -491,18 +500,20 @@ export const fil: Text = {
     saysNoPeriod: (rate) =>
       `${rate} ang nakasulat sa offer, pero hindi sinabi kung bawat araw, bawat buwan o para sa buong loan`,
     noCompare: (says) =>
-      `${says}. Hindi namin ito maikumpara sa mga inilagay mo, dahil hindi makuwenta ang buwanang rate ng loan na ito.`,
+      `${says}. Hindi namin ito maikumpara sa mga inilagay mo, dahil wala kaming eksaktong buwanang rate para sa loan na ito.`,
     comesTo: (says, rate) =>
       `${says}. Sa mga inilagay mo, ${rate} bawat buwan ang kuwenta, batay sa makukuha mong cash.`,
     matches: (says) => `${says}, at tugma ito sa mga inilagay mo.`,
     reallyPay: (says, rate) => `${says}. Pero ang totoo, ${rate} bawat buwan ito batay sa makukuha mong cash.`,
     checkAmounts: (says, rate) =>
       `${says}, pero ${rate} bawat buwan ang kuwenta sa mga inilagay mo. I-check ang mga inilagay mong halaga.`,
+    checkPesos: (says, stated, cost) =>
+      `${says}, na katumbas ng ${stated}, pero ${cost} ang gastos sa mga inilagay mo. I-check ang mga inilagay mong halaga.`,
 
     askSplit: (cost) => `Magkano sa ${cost} ang interest, at magkano ang fees?`,
     askFees: 'May iba pa bang fees na hiwalay kong babayaran?',
     askLate: 'Magkano ang penalty kapag late ang bayad ko?',
-    askLateBase: 'Saan kinukuwenta ang late penalty, sa late na bayad o sa buong loan?',
+    askLateBase: 'Saan kinukuwenta ang late penalty, sa late na bayad o sa halagang inutang?',
     askLateDay: 'Magkano sa piso ang penalty kapag isang araw akong late?',
     askLateEach: 'Magkano sa piso ang late penalty sa bawat hulog?',
     askCounting: 'Saan kinukuwenta ang interest, sa buong loan o sa natitira kong utang?',

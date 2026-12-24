@@ -394,7 +394,7 @@ describe('a result that only depends on how the rate is counted', () => {
     const result = explained(days28)
     expect(result.summary).toContain('depending on how this is counted')
     expect(result.questions).toBeNull()
-    expect(line(days28, 'nominal').text).toContain('whether the days are counted exactly or as one month')
+    expect(line(days28, 'nominal').text).toContain('whether the days are counted exactly or in whole months')
   })
   test('never tells the borrower to ask for what is already stated', () => {
     expect(line({ ...weekly, statedRate: '11.8', statedPeriod: 'month', statedKind: 'effective' }, 'effective').text).not.toContain('Ask the lender')
@@ -439,7 +439,7 @@ test('interest that does not cover the cost is still asked about', () => {
 })
 test('a loan of two calendar months is not told to check its amounts', () => {
   const months: Partial<FormValues> = { amountReceived: '10,000', termDays: '61', labelledInterest: '', labelledFees: '', statedRate: '3', statedPeriod: 'month', statedKind: 'nominal' }
-  expect(explained({ ...months, totalRepayment: '10,600' }).statedRate).toBe('The offer says 3% a month. Your amounts come to 2.95% a month on the cash you get.')
+  expect(explained({ ...months, totalRepayment: '10,600' }).statedRate).toBe('The offer says 3% a month, and your amounts match it.')
   expect(explained({ ...months, totalRepayment: '10,500' }).statedRate).toContain('Check the amounts')
 })
 test.each(['en', 'fil'] as const)('one rate is not shown as a range (%s)', (lang) => {
@@ -452,4 +452,214 @@ test('a rate far over the limit is shown whole, and one near it keeps its decima
   expect(formatRoughPercent(1, TEXT.en)).toBe('100%')
   expect(formatRoughPercent(0.1201, TEXT.en)).toBe('12.01%')
   expect(formatRoughPercent(5000, TEXT.en)).toBe(formatPercent(5000, TEXT.en))
+})
+
+// Found on 25 Dec 2026: fair loans that were called over the limit, or refused.
+describe('a lender may count in whole months, or in days', () => {
+  const plain: Partial<FormValues> = { amountReceived: '10,000', labelledInterest: '', labelledFees: '', lateStated: 'none' }
+  const one = (total: string, days: string, changes: Partial<FormValues> = {}) => explained({ ...plain, totalRepayment: total, termDays: days, ...changes })
+  const each = (amount: string, count: string, every: FormValues['installmentEvery'], first: string, changes: Partial<FormValues> = {}) =>
+    explained({ ...plain, repaymentType: 'equal', totalRepayment: '', termDays: '', installmentAmount: amount, installmentCount: count, installmentEvery: every, daysToFirstPayment: first, ...changes })
+  const interest = ({ limits }: ReturnType<typeof explained>) => limits.find(({ id }) => id === 'nominal')!
+
+  test.each([
+    ['2 payments', each('5,600', '2', '30', '28', { labelledInterest: '1,200' })],
+    ['3 payments', each('3,933.33', '3', '30', '28', { labelledInterest: '1,800' })],
+    ['4 payments', each('3,100', '4', '30', '28', { labelledInterest: '2,400' })],
+    ['59 days', one('11,200', '59', { labelledInterest: '1,200', statedRate: '6', statedPeriod: 'month', statedKind: 'nominal' })],
+    ['89 days', one('11,800', '89', { labelledInterest: '1,800' })],
+  ])('6%% a month over short months is not called over: %s', (_, result) => expect(result.title).toBe('May be over the SEC price limits'))
+  test('a little over 6% a month for two long months is not a clear pass', () => {
+    expect(interest(one('11,240', '62', { labelledInterest: '1,240' }))).toMatchObject({ result: 'unclear', why: 'Between 6% and 6.2% a month, depending on whether the days are counted exactly or in whole months. The limit is 6%.' })
+  })
+  test('interest that is over however it is counted stays over', () => {
+    expect(one('11,300', '59', { labelledInterest: '1,300' }).title).toBe('Over the SEC price limits')
+    expect(each('5,700', '2', '30', '28', { labelledInterest: '1,400' }).title).toBe('Over the SEC price limits')
+  })
+
+  const stated = (statedRate: string, statedPeriod: FormValues['statedPeriod']) => ({ statedRate, statedPeriod, statedKind: 'nominal' }) as const
+  test('a rate for the whole loan is counted the same way as its pesos', () => {
+    expect(interest(one('10,620', '31', { labelledInterest: '620', ...stated('6.2', 'term') }))).toMatchObject({ result: 'unclear', short: 'Between 6% and 6.2% a month. The limit is 6%.' })
+    expect(interest(each('3,120', '4', 'other', '31', { customGap: '31', labelledInterest: '2,480', ...stated('24.8', 'term') })).result).toBe('unclear')
+  })
+  test('73% a year is 6% for 30 days', () => {
+    const result = one('10,600', '30', { labelledInterest: '600', ...stated('73', 'year') })
+    expect(result.title).toBe('Within the SEC price limits')
+    expect(result.statedRate).toContain('your amounts match it')
+    expect(one('10,600', '30', { labelledInterest: '600', ...stated('72', 'year') }).statedRate).toContain('your amounts match it')
+    expect(one('10,600', '30', { labelledInterest: '600', ...stated('80', 'year') }).title).toBe('Over the SEC price limits')
+  })
+
+  test('equal payments rounded down to whole pesos are accepted', () => {
+    expect(each('1,833', '6', '15', '15', { labelledInterest: '1,000' }).title).toBe('Within the SEC price limits')
+    expect(each('933', '12', '7', '7', { labelledInterest: '1,200' }).title).toBe('May be over the SEC price limits')
+    expect(each('83', '12', '7', '7', { amountBorrowed: '1,000', amountReceived: '1,000' }).title).toBe('Within the SEC price limits')
+    expect(() => each('1,800', '6', '15', '15', { labelledInterest: '1,000' })).toThrow('labels-exceed-cost')
+  })
+
+  test('a late percentage of the loan amount is measured against the payment', () => {
+    const late = (lateBase: FormValues['lateBase'], lateRate = '5.4') =>
+      one('11,000', '60', { labelledInterest: '1,000', lateStated: 'yes', lateRate, lateUnit: 'month', lateBase }).limits.find(({ id }) => id === 'late')!
+    expect(late('loan')).toMatchObject({ result: 'within', why: expect.stringContaining('4.91%') })
+    expect(late('overdue')).toMatchObject({ result: 'over' })
+    // Not stated, and only one of the two ways to read it is over.
+    expect(late('')).toMatchObject({ result: 'unclear', why: expect.stringMatching(/Between 4.91% and 5.4%.*late payment or the loan amount/) })
+    expect(late('', '90')).toMatchObject({ result: 'over', why: expect.stringContaining('90%') })
+    expect(late('', '5')).toMatchObject({ result: 'within', why: expect.stringMatching(/^5% a month/) })
+  })
+
+  test.each([
+    ['28 days', '6,500', '28', '28', 'You really pay 30% a month'],
+    ['28 days with a small difference', '5,300', '28', '5.6', 'You really pay 6% a month'],
+    ['30 days', '6,500', '30', '28', 'You really pay 30% a month'],
+    ['28 days that match', '6,500', '28', '30', 'your amounts match it'],
+    ['59 days that match', '6,500', '59', '30', 'your amounts match it'],
+    ['45 days that match', '6,500', '45', '30', 'your amounts match it'],
+  ])('a rate for the whole loan is compared with the whole cost: %s', (_, total, days, rate, expected) => {
+    const loan = { amountBorrowed: '5,000', amountReceived: '5,000', statedRate: rate, statedPeriod: 'term' } as const
+    expect(one(total, days, loan).statedRate).toContain(expected)
+    expect(one(total, days, { ...loan, statedKind: 'nominal' }).statedRate).toContain(expected)
+  })
+  test.each([
+    ['5,442', '59', '0.15', 'day'], ['3,267', '89', '0.1', 'day', '3,000'], ['5,667', '89', '0.15', 'day'], ['5,465', '31', '0.3', 'day'], ['5,210', '31', '0.95', 'week'],
+    ['12,400', '365', '2', 'month', '10,000'], ['11,800', '182', '3', 'month', '10,000'], ['8,800', '152', '2', 'month', '8,000'], ['5,590', '59', '6', 'month'],
+  ] as const)('%s after %s days matches %s%% a %s', (total, days, statedRate, statedPeriod, loan: string = '5,000') => {
+    const result = one(total, days, { amountBorrowed: loan, amountReceived: loan, statedRate, statedPeriod, statedKind: 'nominal' })
+    expect(result.statedRate).toContain('your amounts match it')
+    expect(JSON.stringify(result.questions)).not.toContain('How much of the')
+  })
+  test('a daily rate is compared on the days between payments', () => {
+    expect(each('2,734.85', '2', 'other', '31', { customGap: '31', amountBorrowed: '5,000', amountReceived: '5,000', ...stated('0.2', 'day') }).statedRate).toContain('your amounts match it')
+  })
+  test('a rate for the whole loan gives the same result as its pesos when the first payment is early', () => {
+    const loan = { amountBorrowed: '10,000', amountReceived: '10,000' }
+    const inPesos = each('3,933.33', '3', '30', '28', { ...loan, labelledInterest: '1,800' })
+    const asRate = each('3,933.33', '3', '30', '28', { ...loan, ...stated('18', 'term') })
+    expect(asRate.title).toBe('May be over the SEC price limits')
+    expect(asRate.title).toBe(inPesos.title)
+    expect(each('2,650', '2', '15', '14', { amountBorrowed: '5,000', amountReceived: '5,000', ...stated('6', 'term') }).title).toBe('May be over the SEC price limits')
+    expect(each('3,933.33', '3', '30', '28', { ...loan, ...stated('19', 'term') }).title).toBe('Over the SEC price limits')
+  })
+})
+
+describe('payments that are not even', () => {
+  const plain: Partial<FormValues> = { amountReceived: '10,000', labelledInterest: '', labelledFees: '', lateStated: 'none', totalRepayment: '', termDays: '' }
+  const odd = (amount: string, changes: Partial<FormValues> = {}): Partial<FormValues> =>
+    ({ ...plain, repaymentType: 'equal', installmentAmount: amount, installmentCount: '3', installmentEvery: '30', daysToFirstPayment: '40', ...changes })
+  const different = (total: string, changes: Partial<FormValues> = {}): Partial<FormValues> =>
+    ({ ...plain, repaymentType: 'different', totalRepayment: total, termDays: '60', ...changes })
+
+  test('an odd first payment over the limit shows its rate', () => {
+    const weekly = odd('2,500', { amountBorrowed: '5,000', amountReceived: '5,000', installmentEvery: '7', daysToFirstPayment: '8' })
+    expect(explained(weekly).summary).toBe('With fees, the monthly rate is 7.7 times the 12% limit.')
+    expect(line(weekly, 'effective').text).toBe('92.34% a month on the cash you get, 7.7 times the 12% limit.')
+    // The rate can be worked out, so the interest line may not say it cannot.
+    expect(line(weekly, 'nominal')).toMatchObject({ result: 'not-checked', text: 'The wait for the first payment does not match the gap between payments, so we could not check this limit in full.' })
+    expect(explained(weekly).questions?.items.join()).not.toContain('effective monthly rate')
+  })
+  test('one that is not over is no pass, and nobody is told that a rate is impossible', () => {
+    expect(explained(odd('3,400')).summary).toBe('The wait for the first payment does not match the gap between payments, so we could not check the monthly rate in full. This is not a pass.')
+  })
+  test('different payments show the least the rate can be', () => {
+    expect(explained(different('14,000')).summary).toBe('With fees, the monthly rate is at least 18.32%, above the 12% limit.')
+    expect(line(different('14,000'), 'effective').text).toBe('At least 18.32% a month on the cash you get, above the 12% limit.')
+    expect(explained(different('14,000'), 'fil').summary).toBe('Buwanang rate kasama ang fees: hindi bababa sa 18.32%, lampas sa 12% limit.')
+  })
+  test('pesos called interest are quoted as the reason', () => {
+    expect(line(odd('4,200', { labelledInterest: '2,600' }), 'nominal').text).toBe('The pesos called interest come to 7.8% a month, above the 6% limit.')
+    expect(explained(odd('4,200', { labelledInterest: '2,600' })).summary).toContain('interest')
+  })
+  test('a stated rate over the limit is named as the reason', () => {
+    const loan = odd('3,600', { amountReceived: '9,500', statedRate: '20', statedKind: 'effective', statedPeriod: 'month' })
+    expect(explained(loan).title).toBe('May be over the SEC price limits')
+    expect(line(loan, 'effective')).toMatchObject({ result: 'unclear', text: 'The offer states 20% a month. The limit with fees is 12% a month.' })
+  })
+  test.each([odd('2,500', { amountBorrowed: '5,000', amountReceived: '5,000' }), odd('3,400'), different('14,000'), different('10,200'),
+    different('14,000', { statedRate: '1', statedPeriod: 'day' }), odd('3,600', { statedRate: '20', statedKind: 'effective' })])('both languages say the same numbers %#', (loan) => {
+    const numbers = (lang: Lang) => (JSON.stringify(explained(loan, lang)).match(/\d[\d,.]*\d|\d/g) ?? []).sort()
+    expect(numbers('fil')).toEqual(numbers('en'))
+  })
+})
+
+test('an effective rate with no period is asked about, never passed', () => {
+  const result = explained({ statedRate: '20', statedKind: 'effective' })
+  expect(result.title).toBe('May be over the SEC price limits')
+  expect(result.questions!.items[0]).toBe('Is the 20% rate per day, per month or for the whole loan?')
+})
+
+test('interest stated per week is explained by how the days are counted', () => {
+  const loan: Partial<FormValues> = { amountReceived: '10,000', totalRepayment: '10,600', termDays: '28', labelledFees: '', statedRate: '1.5', statedKind: 'nominal', statedPeriod: 'week' }
+  const why = 'Between 6% and 6.43% a month, depending on whether the days are counted exactly or in whole months. The limit is 6%.'
+  expect(line({ ...loan, labelledInterest: '600' }, 'nominal').text).toBe(why)
+  // The pesos alone would pass, so only the stated rate can be over.
+  const lower: Partial<FormValues> = { ...loan, totalRepayment: '10,500', labelledInterest: '500' }
+  expect(line(lower, 'nominal')).toMatchObject({ result: 'unclear', text: expect.stringMatching(/6% a month, but it could be up to 6.43%, depending on whether the days/) })
+  expect(explained(lower).summary).toContain('depending on how this is counted')
+  expect(line({ ...lower, statedRate: '6', statedPeriod: 'term' }, 'nominal').text).toMatch(/up to 6.43%, depending on whether the days/)
+})
+
+describe('a rate for the whole loan paid in installments', () => {
+  const twenty = (payment: string, changes: Partial<FormValues> = {}) =>
+    explained({ amountReceived: '10,000', labelledInterest: '', labelledFees: '', ...four(payment), statedRate: '20', statedKind: 'nominal', statedPeriod: 'term', ...changes })
+  test('is compared in pesos', () => {
+    expect(twenty('3,000').statedRate).toBe('The offer says 20% for the whole loan, and your amounts match it.')
+    // 20% over 4 months is 5% a month, like these payments, so only pesos show the gap.
+    expect(twenty('2,820.12').statedRate).toBe('The offer says 20% for the whole loan, which is ₱2,000, but the cost comes to ₱1,280.48. Check the amounts you entered.')
+    expect(twenty('3,200').statedRate).toContain('You really pay')
+    expect(twenty('2,820.12', { statedKind: '' }).statedRate).not.toContain('match')
+  })
+  test('does not explain a cost that it does not come to', () => {
+    expect(twenty('2,820.12').questions!.items[0]).toContain('How much of the ₱1,280.48')
+  })
+})
+
+test('rounding is not a reason to check the amounts', () => {
+  const fourAndAQuarter = { amountBorrowed: '500', amountReceived: '500', labelledInterest: '', labelledFees: '', statedRate: '4.25', statedPeriod: 'month' } as const
+  expect(explained({ ...fourAndAQuarter, totalRepayment: '521' }).statedRate).toContain('your amounts match it')
+  expect(explained({ ...fourAndAQuarter, totalRepayment: '515' }).statedRate).toContain('Check the amounts')
+  // 9.05%, stated with one decimal.
+  const mocasa = { amountReceived: '9,467', labelledInterest: '', labelledFees: '533', ...four('3,743'), installmentCount: '3', statedKind: 'effective', statedPeriod: 'month' } as const
+  expect(explained({ ...mocasa, statedRate: '9.1' }).statedRate).toBe('The offer says 9.1% a month. Your amounts come to 9.05% a month on the cash you get.')
+  expect(explained({ ...mocasa, statedRate: '9.3' }).statedRate).toContain('Check the amounts')
+})
+
+test('a stated rate over the limit is quoted as a reader would work it out', () => {
+  const early: Partial<FormValues> = {
+    amountReceived: '10,000', repaymentType: 'equal', installmentAmount: '5,900', installmentCount: '2', installmentEvery: '30', daysToFirstPayment: '15',
+    labelledInterest: '1,800', labelledFees: '', statedRate: '0.4', statedKind: 'nominal', statedPeriod: 'day',
+  }
+  expect(line(early, 'nominal').text).toBe('The rate the offer states comes to 12% a month, 2 times the 6% limit.')
+  // 28 days may count as a month, but 0.3% a day is still 9% a month.
+  const days28: Partial<FormValues> = { amountReceived: '10,000', totalRepayment: '10,840', termDays: '28', labelledInterest: '840', labelledFees: '', statedRate: '0.3', statedKind: 'nominal', statedPeriod: 'day' }
+  expect(line(days28, 'nominal').text).toContain('comes to 9% a month')
+  expect(explained(days28).summary).toContain('9%')
+  // Within the limit too: 0.196% a day is 5.88% a month.
+  const twice: Partial<FormValues> = { ...early, installmentAmount: '5,550', installmentEvery: 'other', customGap: '28', daysToFirstPayment: '27', labelledInterest: '', statedRate: '0.196' }
+  expect(line(twice, 'nominal')).toMatchObject({ text: expect.stringContaining('comes to 5.88% a month'), short: expect.stringContaining('Between 5.88% and') })
+})
+
+test('a rate with no period is not said to disagree with amounts it may match', () => {
+  const loan: Partial<FormValues> = { amountReceived: '9,900', totalRepayment: '10,300', termDays: '15', labelledInterest: '300', labelledFees: '100', statedRate: '8.08', statedKind: 'effective' }
+  expect(line(loan, 'effective')).toMatchObject({
+    result: 'unclear', text: 'The offer says 8.08% without saying per day, month or loan. The limit with fees is 12% a month. Ask the lender which one it is.',
+  })
+  expect(line({ ...loan, repaymentType: 'different', statedRate: '20' }, 'effective').text).toContain('without saying per day, month or loan')
+  expect(explained(loan, 'fil').limits[0]!.why).toBe('8.08% ang nakasulat sa offer, pero hindi sinabi kung bawat araw, bawat buwan o para sa buong loan. 12% bawat buwan ang limit kasama ang fees. Itanong sa lender kung alin dito.')
+})
+
+test('amounts over a limit do not match a stated rate that is within it', () => {
+  const loan = (totalRepayment: string, statedRate: string, changes: Partial<FormValues>) =>
+    explained({ amountBorrowed: '500', amountReceived: '500', totalRepayment, labelledInterest: '', labelledFees: '', statedRate, statedPeriod: 'month', ...changes }).statedRate
+  expect(loan('561', '12', { statedKind: 'effective' })).toBe('The offer says 12% a month. You really pay 12.2% a month on the cash you get.')
+  expect(loan('531', '6', { statedKind: 'nominal', labelledInterest: '31' })).toBe('The offer says 6% a month. You really pay 6.2% a month on the cash you get.')
+  expect(loan('531', '6', { statedKind: '', labelledInterest: '31' })).toContain('You really pay 6.2%')
+  // The stated rate is over the limit itself, so nothing is hidden.
+  expect(loan('540', '8', { statedKind: '', labelledInterest: '40' })).toContain('match it')
+  expect(loan('565', '13', { statedKind: 'effective' })).toContain('match it')
+})
+
+test('6% interest rounded to a whole peso passes with its stated rate', () => {
+  const loan: Partial<FormValues> = { amountBorrowed: '1,025', amountReceived: '1,025', totalRepayment: '1,087', labelledFees: '', labelledInterest: '', lateStated: 'none', statedRate: '6', statedKind: 'nominal', statedPeriod: 'month' }
+  expect(explained(loan).title).toBe('Within the SEC price limits')
+  expect(explained({ ...loan, labelledInterest: '62', statedRate: '' }).title).toBe('Over the SEC price limits')
 })

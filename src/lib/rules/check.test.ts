@@ -74,7 +74,7 @@ describe('nominal rate', () => {
     expect(added.rates?.nominalHigh).toBeCloseTo(0.05, 9)
   })
   test.each([
-    ['day', 0.002, 0.06], ['week', 0.014, 0.06], ['month', 0.05, 0.05], ['term', 0.1, 0.05], ['year', 0.6, 0.05],
+    ['day', 0.002, 0.06], ['week', 0.014, 0.06], ['month', 0.05, 0.05], ['term', 0.1, 0.05], ['year', 0.73, 0.06],
   ] as const)('a stated nominal rate per %s is converted to 30 days', (period, value, expected) => {
     const result = check({ termDays: 60, statedRate: { value, kind: 'nominal', period } })
     expect(result.rates?.statedNominalMonthly).toBeCloseTo(expected, 9)
@@ -111,7 +111,7 @@ describe('rounding tolerance of 0.01 percentage point', () => {
     expect(check({ ...base, totalRepayment, labelledFees: undefined }).checks?.totalCost).toBe(expected)
   })
   test.each([['5.009%', 0.05009, 'within'], ['5.011%', 0.05011, 'over']] as const)('late penalty %s', (_name, value, expected) => {
-    expect(check({ latePenaltyRate: { value, unit: 'month' } }).checks?.latePenalty.result).toBe(expected)
+    expect(check({ latePenaltyRate: { value, unit: 'month', base: 'overdue' } }).checks?.latePenalty.result).toBe(expected)
   })
 })
 
@@ -126,11 +126,13 @@ test('a blank "paid separately" is marked as assumed to be zero', () => {
   expect(check({ paidSeparately: 0 }).separateFeesAssumedZero).toBe(false)
 })
 
-test('the 31-day installment trap is still caught when the first payment is 3 days late', () => {
-  expect(check({
+test('the 31-day installment trap is caught, unless a late first payment makes the loan longer than four months', () => {
+  const trap = (daysToFirstPayment: number) => check({
     amountReceived: 10000, repaymentType: 'equal', installmentAmount: 3500, installmentCount: 4,
-    daysBetweenInstallments: 31, daysToFirstPayment: 34, labelledFees: undefined, labelledInterest: undefined,
-  }).verdict).toBe('over-cap')
+    daysBetweenInstallments: 31, daysToFirstPayment, labelledFees: undefined, labelledInterest: undefined,
+  }).verdict
+  expect(trap(31)).toBe('over-cap')
+  expect(trap(34)).toBe('caps-may-not-apply') // The last payment is on day 127.
 })
 
 describe('charges the offer does not label', () => {
@@ -235,12 +237,12 @@ describe('verdict order', () => {
 
 describe('uneven payments', () => {
   const uneven: Partial<LoanOffer> = {
-    amountReceived: 9000, repaymentType: 'equal', installmentAmount: 2800, installmentCount: 4,
-    daysBetweenInstallments: 30, daysToFirstPayment: 7, labelledFees: 1000, labelledInterest: undefined,
+    amountReceived: 9500, repaymentType: 'equal', installmentAmount: 2800, installmentCount: 4,
+    daysBetweenInstallments: 30, daysToFirstPayment: 7, labelledFees: 500, labelledInterest: undefined,
   }
-  test('give the true cost but no rate', () => {
+  test('that are not over give the true cost but no rate', () => {
     const result = check(uneven)
-    expect(result).toMatchObject({ verdict: 'rate-not-checked', cost: 2200, rates: null })
+    expect(result).toMatchObject({ verdict: 'rate-not-checked', cost: 1700, rates: null })
     expect(result.checks).toMatchObject({ effective: 'not-checked', nominal: 'not-checked', totalCost: 'within' })
   })
   test('come before an unclear late penalty', () => {
@@ -365,4 +367,125 @@ test('the total cost limit has no rounding allowance beyond a centavo', () => {
   const total = (totalRepayment: number) => check({ amountReceived: 10000, paidSeparately: 0, totalRepayment, labelledFees: undefined }).checks?.totalCost
   expect(total(20000)).toBe('within')
   expect(total(20001)).toBe('over')
+})
+
+describe('payments on odd dates', () => {
+  const odd = (count: number, amount: number, gap: number, first: number, changes: Partial<LoanOffer> = {}) => check({
+    amountBorrowed: 10000, amountReceived: 10000, paidSeparately: 0, repaymentType: 'equal', installmentCount: count, installmentAmount: amount,
+    daysBetweenInstallments: gap, daysToFirstPayment: first, labelledFees: undefined, labelledInterest: undefined, ...changes,
+  })
+  test('a rate over the limit on the real dates is over', () => {
+    const result = odd(3, 2500, 7, 8, { amountBorrowed: 5000, amountReceived: 5000 })
+    expect(result).toMatchObject({ verdict: 'over-cap', checks: { effective: 'over', nominal: 'not-checked' } })
+    expect(result.rates?.effectiveStraight).toBeCloseTo(0.92339, 4)
+    expect(odd(4, 1500, 15, 17, { amountBorrowed: 5000, amountReceived: 5000 }).checks?.effective).toBe('over')
+  })
+  test('a rate that is not over is never a pass', () => {
+    expect(odd(3, 3400, 30, 40)).toMatchObject({ verdict: 'rate-not-checked', rates: null, checks: { effective: 'not-checked', nominal: 'not-checked' } })
+  })
+  test('a rate over in only one way of counting is not called over', () => {
+    // First payment after 59 days: over 12% on those days, under it as two months.
+    const result = odd(2, 6143, 30, 59)
+    expect(result).toMatchObject({ verdict: 'rate-not-checked', rates: null })
+  })
+  test('interest called interest is over whatever the dates', () => {
+    // 2,600 on 10,000 over 100 days
+    expect(odd(3, 4200, 30, 40, { labelledInterest: 2600 })).toMatchObject({ verdict: 'over-cap', checks: { nominal: 'over' } })
+  })
+  test('a stated effective rate over the limit is not hidden', () => {
+    const result = odd(3, 3600, 30, 40, { amountReceived: 9500, statedRate: { value: 0.2, kind: 'effective', period: 'month' } })
+    expect(result).toMatchObject({ verdict: 'may-be-over-cap', checks: { effective: 'unclear' } })
+  })
+})
+
+describe('payments of different sizes', () => {
+  const different = (totalRepayment: number, termDays: number, changes: Partial<LoanOffer> = {}) => check({
+    amountReceived: 10000, paidSeparately: 0, repaymentType: 'different', totalRepayment, termDays, labelledFees: undefined, labelledInterest: undefined, ...changes,
+  })
+  test('are over when even one payment on the last day would be', () => {
+    const result = different(14000, 60)
+    expect(result).toMatchObject({ verdict: 'over-cap', rates: null, checks: { effective: 'over' } })
+    expect(result.effectiveAtLeast).toBeCloseTo(0.1832, 4) // 1.4^(1/2) - 1, below 40% / 2
+  })
+  test('are not checked when that would not be', () => {
+    expect(different(11200, 30)).toMatchObject({ verdict: 'rate-not-checked', checks: { effective: 'not-checked' } })
+    // 12.22% straight, 11.55% compounded
+    expect(different(11200, 60, { amountReceived: 9000 }).verdict).toBe('rate-not-checked')
+  })
+  test('are over on interest that is called interest', () => {
+    expect(different(8000, 30, { amountBorrowed: 5000, amountReceived: 4000, labelledInterest: 3000, labelledFees: 1000 }).checks?.nominal).toBe('over')
+  })
+})
+
+test.each([[0.2, 'unclear'], [0.05, 'within']] as const)('a stated effective rate of %d with no period', (value, expected) => {
+  expect(check({ statedRate: { value, kind: 'effective', period: 'not-clear' } }).checks?.effective).toBe(expected)
+})
+
+describe('the same interest stated per day, week or year', () => {
+  const days28 = (interest: number, statedRate?: LoanOffer['statedRate']) =>
+    check({ amountReceived: 10000, paidSeparately: 0, totalRepayment: 10000 + interest, termDays: 28, labelledInterest: interest, labelledFees: undefined, statedRate }).checks?.nominal
+  test.each([[600, 0.015, 'week'], [588, 0.0021, 'day'], [575.34, 0.75, 'year']] as const)('%d pesos as %d a %s', (interest, value, period) => {
+    expect(days28(interest)).toBe('unclear')
+    expect(days28(interest, { value, kind: 'nominal', period })).toBe('unclear')
+  })
+  test('6% for a whole loan of 28 days may be 6.43% a month, even when the pesos are lower', () => {
+    expect(days28(500, { value: 0.06, kind: 'nominal', period: 'term' })).toBe('unclear')
+    expect(days28(500, { value: 0.056, kind: 'nominal', period: 'term' })).toBe('within')
+  })
+  test('is still over when every reading is', () => {
+    expect(days28(640, { value: 0.016, kind: 'nominal', period: 'week' })).toBe('over')
+  })
+})
+
+describe('interest rounded to a whole peso', () => {
+  const rounded = (interest: number, changes: Partial<LoanOffer> = {}) => check({
+    amountBorrowed: 1025, amountReceived: 1025, paidSeparately: 0, totalRepayment: 1025 + interest, labelledFees: undefined, labelledInterest: interest,
+    statedRate: { value: 0.06, kind: 'nominal', period: 'month' }, ...changes,
+  }).checks?.nominal
+  test('is not over when the offer states the rate behind it', () => {
+    // 6% of 1,025 is 61.50
+    expect(rounded(62)).toBe('within')
+    expect(rounded(62, { labelledInterest: undefined })).toBe('within')
+  })
+  test('is over without that rate, or by more than rounding', () => {
+    expect(rounded(62, { statedRate: undefined })).toBe('over')
+    expect(rounded(63)).toBe('over')
+    expect(rounded(61.9)).toBe('over')
+    expect(rounded(62, { statedRate: { value: 0.05, kind: 'nominal', period: 'month' } })).toBe('over')
+  })
+  test.each([[0.002, 'day'], [0.014, 'week'], [0.72, 'year'], [0.73, 'year'], [0.06, 'term']] as const)('is not over when the rate is stated as %d per %s', (value, period) => {
+    expect(rounded(62, { statedRate: { value, kind: 'nominal', period } })).toBe('within')
+    expect(rounded(63, { statedRate: { value, kind: 'nominal', period } })).toBe('over')
+  })
+  const three = (amountBorrowed: number, installmentAmount: number, daysToFirstPayment: number, labelledInterest: number) => check({
+    amountBorrowed, amountReceived: amountBorrowed, paidSeparately: 0, repaymentType: 'equal', installmentAmount, installmentCount: 3,
+    daysBetweenInstallments: 30, daysToFirstPayment, labelledFees: undefined, labelledInterest, statedRate: { value: 0.06, kind: 'nominal', period: 'month' },
+  }).checks?.nominal
+  test('is not over when the interest is charged for the real days', () => {
+    expect(three(525, 207.67, 33, 98)).toBe('unclear') // 6% a month for 93 days is 97.65
+    expect(three(1025, 413.67, 45, 216)).toBe('not-checked') // 215.25 for 105 days
+    expect(three(1025, 414.33, 45, 218)).toBe('over')
+  })
+  test('is no pass when a longer way to count the days also comes to these pesos', () => {
+    // 6% of 100 is 6 for a month and 5.60 for 28 days. 6 pesos for 28 days is 6.43%.
+    expect(rounded(6, { amountBorrowed: 100, amountReceived: 100, totalRepayment: 106, termDays: 28 })).toBe('unclear')
+  })
+})
+
+test.each([[0.0025, 'day'], [0.0175, 'week'], [0.9125, 'year']] as const)('%d per %s is over 6 percent a month, however early the first payment is', (value, period) => {
+  const early = (daysToFirstPayment: number) => check({
+    amountReceived: 10000, paidSeparately: 0, repaymentType: 'equal', installmentAmount: 5562.5, installmentCount: 2, daysBetweenInstallments: 30,
+    daysToFirstPayment, labelledFees: undefined, labelledInterest: 1125, statedRate: { value, kind: 'nominal', period },
+  }).checks?.nominal
+  expect(early(15)).toBe('over')
+  expect(early(1)).toBe('over')
+})
+
+test('rounding each payment to a centavo does not break the total cost limit', () => {
+  const total = (installmentAmount: number) => check({
+    amountReceived: 10000, paidSeparately: 0, repaymentType: 'equal', installmentAmount, installmentCount: 3,
+    daysBetweenInstallments: 30, daysToFirstPayment: 60, labelledFees: undefined, labelledInterest: undefined,
+  }).checks?.totalCost
+  expect(total(6666.67)).toBe('within')
+  expect(total(6666.68)).toBe('over')
 })

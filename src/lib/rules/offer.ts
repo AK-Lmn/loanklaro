@@ -100,20 +100,31 @@ export interface Schedule {
   termDays: number
   /** The dates as entered, before rounding. */
   entered: { daysPerPeriod: number; daysToFirst: number }
-  /** Rates can only be computed when payments are equal and evenly spaced. */
+  /** Payments are equal and evenly spaced. Only then can a rate pass. */
   even: boolean
 }
 
 /** A payment due in 28 to 31 days is a monthly payment, whatever the month. */
 const asMonth = (days: number) => (days >= 28 && days <= 31 ? DAYS_PER_MONTH : days)
 
+// The shortest and longest that 1 to 12 calendar months can be.
+const CALENDAR_MONTHS = [
+  [28, 31], [59, 62], [89, 92], [120, 123], [150, 153], [181, 184], [212, 215], [242, 245], [273, 276], [303, 306], [334, 337], [365, 366],
+] as const
+
+/** One payment after two calendar months is due in 59 to 62 days, and a lender may charge for exactly two months. */
+export function asWholeMonths(days: number): number {
+  const months = CALENDAR_MONTHS.findIndex(([shortest, longest]) => days >= shortest && days <= longest) + 1
+  return months > 0 ? months * DAYS_PER_MONTH : days
+}
+
 function singlePayment(amount: number, days: number, even: boolean): Schedule {
   return {
     totalRepayment: amount,
     payment: amount,
     count: 1,
-    daysPerPeriod: asMonth(days),
-    termDays: asMonth(days),
+    daysPerPeriod: asWholeMonths(days),
+    termDays: asWholeMonths(days),
     entered: { daysPerPeriod: days, daysToFirst: days },
     even,
   }
@@ -143,6 +154,11 @@ export function schedule(offer: LoanOffer): Schedule {
     entered: { daysPerPeriod: gap, daysToFirst: first },
     even,
   }
+}
+
+/** Days until the last payment, on the dates entered. */
+export function lastPaymentDay({ entered, count }: Schedule): number {
+  return entered.daysToFirst + entered.daysPerPeriod * (count - 1)
 }
 
 export function netReceived(offer: LoanOffer): number {
@@ -198,12 +214,15 @@ export function findProblems(offer: LoanOffer): Problem[] {
   const cost = loanCost(offer)
   const labelled = (offer.labelledInterest ?? 0) + (offer.labelledFees ?? 0)
   const repayment = offer.repaymentType === 'equal' ? 'installmentAmount' : 'totalRepayment'
+  const { totalRepayment, count } = schedule(offer)
+  // Each payment may be rounded.
+  const rounding = PESO_ROUNDING * count
   if (offer.amountReceived! > offer.amountBorrowed! + PESO_ROUNDING) {
     problems.push({ code: 'received-more-than-borrowed', fields: ['amountBorrowed', 'amountReceived'] })
   }
-  if (schedule(offer).totalRepayment < offer.amountReceived! - PESO_ROUNDING) {
+  if (totalRepayment < offer.amountReceived! - rounding) {
     problems.push({ code: 'repays-less-than-received', fields: ['amountReceived', repayment] })
-  } else if (labelled > cost + PESO_ROUNDING) {
+  } else if (labelled > cost + rounding) {
     problems.push({ code: 'labels-exceed-cost', fields: ['labelledInterest', 'labelledFees'] })
   }
   if ((offer.statedRate?.value ?? 0) > 0 && cost < PESO_ROUNDING) {
@@ -212,14 +231,20 @@ export function findProblems(offer: LoanOffer): Problem[] {
   return problems
 }
 
+/** The real last day decides, but four payments 31 days apart are four months, not 124 days. */
+function isTermTooLong(offer: LoanOffer): boolean {
+  const plan = schedule(offer)
+  if (lastPaymentDay(plan) <= SEC_CAPS.maxTermDays) return false
+  const toFirst = asWholeMonths(plan.entered.daysToFirst)
+  const inWholeMonths = plan.daysPerPeriod % DAYS_PER_MONTH === 0 && toFirst % DAYS_PER_MONTH === 0
+  return !inWholeMonths || toFirst + plan.daysPerPeriod * (plan.count - 1) > SEC_CAPS.maxTermDays
+}
+
 /** Why the caps may not apply. Empty means the loan is in scope. */
 export function outOfScopeReasons(offer: LoanOffer): OutOfScopeReason[] {
   const reasons: OutOfScopeReason[] = []
   if (offer.amountBorrowed! > SEC_CAPS.maxAmount) reasons.push('amount-too-large')
-  // Rounding a 28-day gap up to a month must not push a shorter loan past the limit.
-  const { termDays, count, entered } = schedule(offer)
-  const lastPaymentDay = entered.daysToFirst + entered.daysPerPeriod * (count - 1)
-  if (Math.min(termDays, lastPaymentDay) > SEC_CAPS.maxTermDays) reasons.push('term-too-long')
+  if (isTermTooLong(offer)) reasons.push('term-too-long')
   if (offer.scopeAnswer === 'no') reasons.push('answered-no')
   return reasons
 }

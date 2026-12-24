@@ -22,6 +22,7 @@ interface Expected {
   cost?: number
   effective?: number
   compounded?: number
+  atLeast?: number
   nominalLow?: number
   nominalHigh?: number
   stated?: number
@@ -48,9 +49,9 @@ const cases: [string, LoanOffer, Expected][] = [
   ['installment trap, 31-day gaps', equal(10000, 10000, 4, 3500, 31), { verdict: 'over-cap', effective: 14.96 }],
   ['installment pass', equal(10000, 9800, 4, 2800), { verdict: 'within-caps', effective: 5.56, nominalHigh: 5.46 }],
   ['flat-rate installments', { ...equal(10000, 10000, 4, 3000), ...labels(undefined, 2000) }, { verdict: 'may-be-over-cap', nominalLow: 5, nominalHigh: 7.71 }],
-  ['early first payment', { ...equal(10000, 9000, 4, 2800, 30, 7), ...labels(1000) }, { verdict: 'rate-not-checked', cost: 2200 }],
+  ['early first payment', { ...equal(10000, 9000, 4, 2800, 30, 7), ...labels(1000) }, { verdict: 'over-cap', cost: 2200, effective: 14.17 }],
   ['early first payment, late 3%/day', { ...equal(10000, 9000, 4, 2800, 30, 7), ...labels(1000), ...LATE_3_DAILY }, { verdict: 'over-cap', late: 90 }],
-  ['different payments', { ...one(2500, 1500, 2500, 90), repaymentType: 'different', ...NO_LATE }, { verdict: 'rate-not-checked', cost: 1000 }],
+  ['different payments', { ...one(2500, 1500, 2500, 90), repaymentType: 'different', ...NO_LATE }, { verdict: 'over-cap', cost: 1000, atLeast: 18.56 }],
   ['method matters, 7 days', { ...one(10000, 9860, 10130, 7), ...labels(140) }, { verdict: 'may-be-over-cap', effective: 11.74, compounded: 12.27 }],
   ['method matters, 60 days', { ...one(10000, 9000, 11200, 60), ...labels(1000) }, { verdict: 'may-be-over-cap', effective: 12.22, compounded: 11.55 }],
   ['cash received', { ...one(10000, 9000, 10150, 30), ...labels(1000) }, { verdict: 'over-cap', effective: 12.78 }],
@@ -75,6 +76,7 @@ describe('plan cases', () => {
       cost: result.cost,
       effective: rates && rates.effectiveStraight * 100,
       compounded: rates && rates.effectiveCompounded * 100,
+      atLeast: result.effectiveAtLeast && result.effectiveAtLeast * 100,
       nominalLow: rates && rates.nominalLow * 100,
       nominalHigh: rates && rates.nominalHigh * 100,
       stated: rates?.statedNominalMonthly && rates.statedNominalMonthly * 100,
