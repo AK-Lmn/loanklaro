@@ -303,7 +303,12 @@ export function fillForm(reply: ExtractedOffer, text: string): Filled {
   put('termDays', readDays(offer.term, text), String)
 
   const amount = readAmount(offer.installmentAmount, text)
-  const count = readAmount(offer.installmentCount, text)
+  // The AI often fills in these boxes for a loan with one payment, with "1" and "after 7 days".
+  // Asking for them again would only confuse. Words like "monthly" stay, so a wrong guess of one payment shows.
+  const isCountedAsOne = soleNumber(offer.installmentCount.value) === 1
+  const { type } = offer.payments
+  const isSingle = type === 'one' || (type === 'not-stated' && isCountedAsOne)
+  const count = isSingle && isCountedAsOne ? {} : readAmount(offer.installmentCount, text)
   put('installmentAmount', amount)
   put('installmentCount', count, String)
   if (amount.number !== undefined && count.number !== undefined && total.number !== undefined) {
@@ -321,7 +326,9 @@ export function fillForm(reply: ExtractedOffer, text: string): Filled {
     }
   }
 
-  const { number: gap, ...gapSource } = readGap(offer.installmentEvery, text)
+  const { quote: gapWords } = offer.installmentEvery
+  const isRepeated = REPEATS.test(gapWords) || hasUnit(gapWords, 'half-month')
+  const { number: gap, ...gapSource }: Reading = isSingle && !isRepeated ? {} : readGap(offer.installmentEvery, text)
   put('installmentEvery', gapSource)
   if (gap === 7 || gap === 15 || gap === 30) values.installmentEvery = `${gap}`
   else if (gap !== undefined) Object.assign(values, { installmentEvery: 'other', customGap: String(gap) })

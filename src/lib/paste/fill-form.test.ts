@@ -3,6 +3,7 @@ import { fieldErrors, toLoanInput, type FormValues } from '../form'
 import { checkLoan } from '../rules/check'
 import type { Charge, ExtractedOffer } from './extracted'
 import { en } from '../text/en'
+import { readRows } from '../rows'
 import { fillForm, noteText } from './fill-form'
 
 const none = { value: '', quote: '' }
@@ -182,6 +183,45 @@ describe('total to repay', () => {
     })
     expect(values.installmentAmount).toBe('')
     expect(sources.installmentAmount?.note).toBe('4 payments of ₱1,500 make ₱6,000, but the offer says ₱5,500 in total. Ask the lender which is right.')
+  })
+})
+
+describe('a single payment', () => {
+  const text = 'Loan ₱5,000. Matatanggap mo ₱3,100. Bayaran ₱5,000 after 7 days.'
+  const once: Partial<ExtractedOffer> = {
+    amountBorrowed: q('₱5,000', 'Loan ₱5,000'), amountReceived: q('₱3,100', 'Matatanggap mo ₱3,100'), totalRepayment: q('₱5,000', 'Bayaran ₱5,000'),
+    payments: { type: 'one', quote: 'Bayaran ₱5,000 after 7 days' }, term: { ...q('7', 'after 7 days'), unit: 'day' },
+  }
+  const missing = (offer: string, changes: Partial<ExtractedOffer>) => {
+    const result = fillForm({ ...empty, ...once, ...changes }, offer)
+    if (result.status !== 'filled') throw new Error(result.status)
+    return readRows(result.values, result.sources).missing
+  }
+  test('is not asked for again when the AI counts it as 1', () => {
+    expect(missing(text, { installmentCount: q('1', 'Bayaran ₱5,000 after 7 days') })).toEqual([])
+    expect(missing(text, { installmentCount: q('1', '') })).toEqual([])
+    expect(missing(`${text} Offer 1 of the week.`, { installmentCount: q('1', 'Bayaran ₱5,000 after 7 days') })).toEqual([])
+    expect(missing(text, { payments: { type: 'not-stated', quote: '' }, installmentCount: q('1', 'after 7 days') })).toEqual([])
+  })
+  test('has no time between payments, even when the AI gives one', () => {
+    const gaps = [{ ...q('7', 'after 7 days'), unit: 'day' }, { ...q('', 'after 7 days'), unit: 'day' }, { ...q('1', 'Bayaran ₱5,000 after 7 days'), unit: 'week' }] as const
+    for (const installmentEvery of gaps) {
+      for (const installmentCount of [none, q('1', 'one payment')]) {
+        expect(missing(text, { installmentCount, installmentEvery })).toEqual([])
+        expect(fill(text, { ...once, installmentCount, installmentEvery }).values.installmentEvery).toBe('')
+      }
+    }
+  })
+  test('keeps "monthly" from the offer, so a wrong guess of one payment shows', () => {
+    const offer = 'Loan ₱5,000. Matatanggap mo ₱3,100. Bayaran ₱5,000. Pay ₱1,000 monthly.'
+    expect(fill(offer, { ...once, term: noTime, payments: { type: 'one', quote: '' }, installmentEvery: { ...q('', 'monthly'), unit: 'month' } }).values.installmentEvery).toBe('30')
+  })
+  test('is not listed as a number of payments when the offer says 1 payment', () => {
+    expect(fill(`${text} 1 payment only.`, { ...once, installmentCount: q('1', '1 payment only') }).values.installmentCount).toBe('')
+  })
+  test('is still asked for when the AI also says there are several', () => {
+    expect(missing('Loan ₱5,000. Matatanggap mo ₱3,100. 12 gives', { payments: { type: 'equal', quote: '12 gives' }, totalRepayment: none, term: noTime, installmentCount: q('1', '12 gives') }))
+      .toEqual(['installmentCount'])
   })
 })
 
