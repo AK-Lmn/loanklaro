@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { scopeReasons, toLoanInput, type FormValues } from '../lib/form'
 import { MAX_TEXT } from '../lib/paste/extracted'
 import { markNumbers } from '../lib/paste/words'
@@ -63,7 +64,8 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
         document.getElementById('offerText')?.focus()
         return
       }
-      change(copied)
+      // The box grows with the text first, so the page then scrolls to where the button really is.
+      flushSync(() => change(copied))
       document.getElementById('read-offer')?.focus()
     } catch {
       setError('pasteBlocked')
@@ -77,6 +79,7 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
         <h2 id="paste-title">{t.pasteTitle}</h2>
         <p className="hint" id="offerText-hint">
           {t.pasteHint}
+          <span className="wide-only"> {t.pasteLangs}</span>
         </p>
       </div>
       <fieldset disabled={!ready}>
@@ -101,6 +104,12 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
             aria-invalid={error === 'empty' || error === 'tooLong'}
             aria-describedby={`offerText-hint offerText-privacy${error ? ' offerText-error' : ''}`}
           />
+          {/* On a phone the full example has no room, so the empty box shows a short one. */}
+          {text === '' && (
+            <p className="peek" aria-hidden>
+              {t.example} <ExampleLines lines={PHONE_EXAMPLE} />
+            </p>
+          )}
           {ready && text === '' && canPaste() && (
             <button type="button" onClick={paste}>
               {t.pasteButton}
@@ -127,6 +136,7 @@ function PasteCard({ ready, text, onText, reading, problem, replacesAnswers, onR
         <p role="status">{reading ? t.wait : replacesAnswers && t.replaces}</p>
       </fieldset>
       <Accordion title={t.more}>
+        <p className="phone-only">{t.pasteLangs}</p>
         {t.moreText.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
@@ -143,7 +153,7 @@ const EXAMPLE: Line[] = [
   ['Bayaran P5,000 after 7 days.', 'P5,000', 5000],
 ]
 
-/** Two short lines, so the paste box stays in sight on a small phone. */
+/** Short enough for the empty paste box. */
 const PHONE_EXAMPLE: Line[] = [
   ['Matatanggap mo P3,100.', 'P3,100', 3100],
   ['Bayaran P5,000.', 'P5,000', 5000],
@@ -212,10 +222,9 @@ export function StartScreen(props: StartScreenProps) {
             <h1 id="screen-title" tabIndex={-1}>
               {t.start.title}
             </h1>
-            <p>{t.start.intro}</p>
-            {/* The same idea on a phone, where the full example has no room. */}
-            <p className="offer-text peek">
-              {t.start.example} <ExampleLines lines={PHONE_EXAMPLE} />
+            <p>
+              <span className="wide-only">{t.start.tagline} </span>
+              {t.start.intro}
             </p>
           </div>
         )}

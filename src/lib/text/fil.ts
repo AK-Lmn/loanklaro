@@ -17,15 +17,17 @@ export const fil: Text = {
 
   start: {
     title: 'Alamin ang totoong gastos sa loan offer',
+    tagline: 'I-check muna bago umutang.',
     intro:
-      'I-check muna bago umutang. Makikita mo ang buong gastos sa piso at kung pasok ito sa limit ng SEC para sa maliliit na loan.',
+      'Makikita mo ang buong gastos sa piso at kung pasok ito sa limit ng SEC para sa maliliit na loan.',
     pasteTitle: 'I-paste ang offer',
-    pasteHint: 'Kopyahin mula sa app, text o chat. Puwedeng English, Filipino o Taglish.',
+    pasteHint: 'Kopyahin mula sa app, text o chat.',
+    pasteLangs: 'Puwedeng English, Filipino o Taglish.',
     pasteLabel: 'Text ng offer',
     pasteButton: 'I-paste',
     pasteBlocked: 'Hindi kami pinayagan ng browser mo na mag-paste. Pindutin nang matagal ang box, tapos piliin ang Paste.',
     privacy:
-      'Ipapadala ito sa Groq, isang AI company sa US, para mabasa ang mga numero. Hindi namin ito sine-save. Tanggalin muna ang mga pangalan.',
+      'Ipapadala ito sa Groq, isang AI company sa US, para mabasa ang mga numero. Hindi namin ito sine-save. Alisin muna ang mga pangalan.',
     read: 'Ipabasa ang offer',
     typeInstead: 'I-type na lang ang mga numero',
     more: 'Tungkol sa text mo',

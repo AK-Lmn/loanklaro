@@ -15,9 +15,11 @@ export const en = {
 
   start: {
     title: 'See what a loan offer really costs',
-    intro: 'Check before you borrow. See the full cost in pesos, checked against the SEC price limits for small loans.',
+    tagline: 'Check before you borrow.',
+    intro: 'See the full cost in pesos, checked against the SEC price limits for small loans.',
     pasteTitle: 'Paste the offer',
-    pasteHint: 'Copy it from the app, text message or chat. English, Filipino or Taglish.',
+    pasteHint: 'Copy it from the app, text message or chat.',
+    pasteLangs: 'It can be in English, Filipino or Taglish.',
     pasteLabel: 'Text of the offer',
     pasteButton: 'Paste',
     pasteBlocked: 'Your browser did not let us paste. Press and hold the box, then choose Paste.',

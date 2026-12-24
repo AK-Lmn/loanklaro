@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { TEXT } from './index'
 
@@ -22,7 +23,18 @@ const SHARED = new Set([
   'fields.late.label', 'result.limit',
 ])
 
+/** The letters written into the stylesheet. With any other letter, a line could break differently once the font file arrives. */
+const builtIn = [...readFileSync(new URL('../../app/fonts.css', import.meta.url), 'utf8').matchAll(/unicode-range: ([^;]+);/g)]
+  .flatMap(([, ranges]) => ranges!.split(', '))
+  .map((range) => range.slice(2).split('-').map((code) => parseInt(code, 16)))
+const isBuiltIn = (letter: string) =>
+  builtIn.some(([first, last = first]) => letter.codePointAt(0)! >= first! && letter.codePointAt(0)! <= last!)
+
 describe('the two languages', () => {
+  test.each([...en, ...fil])('%s only uses letters that are built into the stylesheet', (_path, value) => {
+    expect([...say(value)].filter((letter) => !isBuiltIn(letter))).toEqual([])
+  })
+
   test('have the same entries', () => expect([...fil.keys()]).toEqual(en.map(([path]) => path)))
 
   test.each(en)('%s is said in both, with the same numbers', (path, value) => {
