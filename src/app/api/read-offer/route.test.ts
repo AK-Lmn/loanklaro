@@ -83,6 +83,14 @@ test('stops reading a huge body that hides its size', async () => {
   expect(response.status).toBe(400)
   expect(chunks).toBeLessThan(10)
 })
+test('refuses a body that breaks off', async () => {
+  const body = new ReadableStream({ pull: (controller) => controller.error(new Error('client went away')) })
+  const response = await POST(new Request('http://localhost/api/read-offer', {
+    method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body, duplex: 'half',
+  } as RequestInit))
+  expect(response.status).toBe(400)
+  expect(provider).not.toHaveBeenCalled()
+})
 test('a provider reply that is not JSON is not logged', async () => {
   provider.mockImplementation(async () => new Response('Juan 5,000 is not JSON'))
   expect((await post({ text: 'Loan 5,000' })).status).toBe(503)
@@ -105,6 +113,35 @@ test('fails plainly when both models fail, and never logs the text or the key', 
   expect(await response.json()).toEqual({ error: 'unavailable' })
   expect(logged).toHaveBeenCalled()
   expect(JSON.stringify(logged.mock.calls)).not.toMatch(/Juan|test-key|secret words/)
+})
+test('a key with a line break in it is not logged', async () => {
+  vi.stubEnv('GROQ_API_KEY', 'test\nkey')
+  provider.mockImplementation(async (url, options) => {
+    new Request(url, options)
+    return reply(offer)
+  })
+  expect((await post({ text: 'Loan 5,000' })).status).toBe(503)
+  expect(logged).toHaveBeenCalledTimes(2)
+  expect(JSON.stringify(logged.mock.calls)).toContain('TypeError')
+  expect(JSON.stringify(logged.mock.calls)).not.toMatch(/Bearer|test|key/)
+})
+test('the log names the status when the AI refuses', async () => {
+  provider.mockImplementation(async () => reply('', 429))
+  await post({ text: 'Loan 5,000' })
+  expect(JSON.stringify(logged.mock.calls)).toContain('status 429')
+})
+test('a cancelled reading does not go on to the backup model', async () => {
+  const cancel = new AbortController()
+  provider.mockImplementation(async (_url, options) => {
+    cancel.abort()
+    options!.signal!.throwIfAborted()
+    return reply(offer)
+  })
+  const request = new Request('http://localhost/api/read-offer', {
+    method: 'POST', headers: { 'sec-fetch-site': 'same-origin' }, body: JSON.stringify({ text: 'Loan 5,000' }), signal: cancel.signal,
+  })
+  expect((await POST(request)).status).toBe(503)
+  expect(provider).toHaveBeenCalledTimes(1)
 })
 test('says it is unavailable without a key', async () => {
   vi.stubEnv('GROQ_API_KEY', '')

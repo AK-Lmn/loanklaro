@@ -3,7 +3,7 @@ import { expect, test } from 'vitest'
 import { emptyForm, type FormValues } from '../src/lib/form'
 import { askModel, MODELS } from '../src/lib/paste/ai'
 import { fillForm } from '../src/lib/paste/fill-form'
-import { removeContacts } from '../src/lib/paste/words'
+import { removeContacts } from '../src/lib/paste/contacts'
 import { freshOffers, tuningOffers } from './offers'
 
 // The free plan allows 8,000 tokens a minute for each model, about two offers.

@@ -9,8 +9,8 @@ interface Answers {
 const names = Object.keys(emptyForm) as (keyof FormValues)[]
 
 function withNote(sources: Sources, name: keyof FormValues, note?: Note): Sources {
-  const { quote, wasRead } = sources[name] ?? {}
-  const next: Source = { ...(quote && { quote }), ...(note && { note }), ...(wasRead && { wasRead }) }
+  const { quote, joined, wasRead } = sources[name] ?? {}
+  const next: Source = { ...(quote && { quote }), ...(joined && { joined }), ...(note && { note }), ...(wasRead && { wasRead }) }
   const { [name]: _, ...others } = sources
   return Object.keys(next).length > 0 ? { ...others, [name]: next } : others
 }

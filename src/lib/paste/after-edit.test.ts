@@ -56,6 +56,15 @@ describe('correcting a fee or interest', () => {
   })
 })
 
+test('the cash stays when it came from "no deductions", not from the fees', () => {
+  const sources: Sources = { amountReceived: { quote: 'no deductions', note: { id: 'nothingTakenOff' }, workedOut: true }, labelledFees: { quote: 'fee ₱500', wasRead: true } }
+  expect(afterEdit({ values: pasted, sources }, 'labelledFees', '600').values.amountReceived).toBe('9,500')
+})
+test('words we joined are still known to be joined', () => {
+  const sources: Sources = { labelledFees: { quote: '₱300 fee / ₱200 stamp', joined: true } }
+  expect(afterEdit({ values: pasted, sources }, 'labelledFees', '600').sources.labelledFees).toEqual({ quote: '₱300 fee / ₱200 stamp', joined: true })
+})
+
 test('a read fee is still known to be read after several key presses', () => {
   const sources: Sources = { labelledFees: { quote: '5% fee', wasRead: true } }
   const once = afterEdit({ values: pasted, sources }, 'labelledFees', '1')

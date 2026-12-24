@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { hasUnit, markNumbers, numbersIn, quoteIsIn, removeContacts, soleNumber } from './words'
+import { removeContacts } from './contacts'
+import { hasUnit, markNumbers, numbersIn, quoteIsIn, soleNumber } from './words'
 
 describe('numbers in an offer', () => {
   test.each([
@@ -81,7 +82,7 @@ test.each(['CP ', 'cp ', 'WhatsApp ', 'Help ', 'No.', 'Tel.', 'SMS,', 'GCash: ']
 })
 test('hostile text does not slow it down', () => {
   const start = performance.now()
-  for (const part of ['0', '9', '09 ', '(0(9', '0-9-', 'a@', '63 9 ']) removeContacts(part.repeat(3000).slice(0, 3000))
+  for (const part of ['a @ b.', '0917|', '9 a@ a-', '0', '9', '09 ', '(0(9', '0-9-', 'a@', '63 9 ', '0895 ', 'O9O9', '9\ufe0f\u20e3', '09 80 1\n', 'a at b dot ', 'a at ', 'a . @ ', '0917 - 123 - ', '(at)', 'a  @  b  .  ', '925 100 ', ' ', '. ']) removeContacts(part.repeat(3000).slice(0, 3000))
   expect(performance.now() - start).toBeLessThan(500)
 })
 
@@ -114,4 +115,36 @@ describe('markNumbers', () => {
       expect(markNumbers(text, [{ quote: '5,000 loan', value: 5000 }]).map((part) => part.text).join('')).toBe(text)
     }
   })
+})
+
+describe('contacts written in unusual ways', () => {
+  test.each([
+    '0917•123•4567', '0917·123·4567', '0917|123|4567', '0917~123~4567', '0917,123,4567', '0917:1234567', '[0917]1234567', '[0917] 123 4567',
+    '0917 / 123 / 4567', '０９１７１２３４５６７', '𝟬𝟵𝟭𝟳 𝟭𝟮𝟯 𝟰𝟱𝟲𝟳', '0917\u00ad123\u00ad4567', '0917\u200e1234567',
+    'juan @ gmail.com', 'juan＠gmail.com', 'juan@ gmail.com',
+    '+63 917•123•4567', '+63•917•123•4567', '+63|917|123|4567', '(+63) 917•123•4567', '[0917] 123-4567', '0917: 123-4567', '0917|123-4567', '0917;123;4567', '0917••123••4567',
+    'juan  @  gmail.com', 'juan@gmail .com', 'juan@gmail. com', 'juan @ gmail . com', 'juan﹫gmail.com', 'juan(at)gmail.com', 'juan [at] yahoo [dot] com', 'juan at gmail dot com', 'juan at gmail.com',
+    'juan.cruz+loan@mail.example.ph', 'juan @ lender.com.ph',
+    '0895 123 4567', '+63 896 123 4567', '08971234567', 'O917 123 4567', '0917 123 O5O7',
+    '0️⃣9️⃣1️⃣7️⃣ 1️⃣2️⃣3️⃣ 4️⃣5️⃣6️⃣7️⃣', '0️⃣9️⃣1️⃣7️⃣1️⃣2️⃣3️⃣4️⃣5️⃣6️⃣7️⃣',
+    '0917, 123, 4567', '0917  -  123  -  4567', '0917    123    4567', '0917，123，4567', '0917 [123] 4567', '0917/12/34567', '0917|1234|567',
+    'juan@lender.xyz', 'juan @ cashko.app', 'juan@gmail,com', 'juan@gmail', 'juan(@)gmail.com', 'juan[@]gmail[.]com', 'juan{at}gmail.com',
+    'juan.cruz (at) example (dot) com', 'juan.cruz(at)example.com', 'juan.cruz [at] lender [dot] com [dot] ph', 'juan.cruz at example dot com', 'juan at my-lender dot ph',
+  ])('%j is taken out', (contact) => expect(removeContacts(`Loan 5,000. Text ${contact} now`)).toBe('Loan 5,000. Text [...] now'))
+  test.each([
+    'Interest @ 5%.Walang fee', '10,000 @ 5.5% per month', '950,950,1000', 'Due 09:30 12 2026 500',
+    'Principal\tInterest\tTotal\n925\t100\t1025\n940\t85\t1025', 'Per week:\n925 100 1025\n955 170 1125', 'Hulog 925-100-1025',
+    'Release Php 5,000 @ GCash.No hidden fees', 'Claim ₱4,500 @ Palawan.Bayad ₱5,500 after 30 days', '5k @ zero.Walang kaltas', 'Ref no 63912, 500, 1200',
+    'Payment Principal Interest Balance\n1025 925 100 4075', 'No. Principal Interest Balance\n1 925 100 4075\n2 940 85 3135', 'Total Principal Interest\n1075 925 150\n1025 925 100',
+    '01/15\t925\t150\t4075', 'Meet us at SM.Com Center', 'Payable at Yahoo office',
+    'Due\tAmount\tBalance\n08-31 950 3800\n09-15 950 2850\n09-30 950 1900', '1. 950 100 4075\n2. 950 100 3125',
+    'Loan P5000@20days.Fee 500', '5,000@30days.net 4,500', 'P5000 @ gcash.com',
+    'Loan 20k@2.5%.No collateral', '5k@zero.Walang kaltas', '639 639 639 639 639 639 kada linggo', '1️⃣5,000 loan 2️⃣500 fee', 'Pay at the office dot com', 'Loan 0895',
+    '07 804 131 3679\n08 804 110 2985\n09 804 90 2271\n10 804 68 1535', '8 804 110 2985\n09 804 90 2271',
+  ])('%j stays', (text) => expect(removeContacts(text)).toBe(text))
+  test('a list of mobile numbers is not a table', () => {
+    expect(removeContacts('Text us:\n0917 123 4567\n0918 123 4567\n09 19 123 4567')).toBe('Text us:\n[...]\n[...]\n[...]')
+  })
+  test('a numbered agent is not a table', () => expect(removeContacts('Agent 1 917 123 4567')).toBe('Agent 1 [...]'))
+  test('a mobile number without its 0 is still taken out', () => expect(removeContacts('Text 917 123 4567')).toBe('Text [...]'))
 })

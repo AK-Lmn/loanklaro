@@ -1,7 +1,7 @@
 import { countedCookie, DAILY_READS, readsToday } from '../../../lib/daily-limit'
 import { readOffer } from '../../../lib/paste/ai'
 import { MAX_TEXT } from '../../../lib/paste/extracted'
-import { removeContacts } from '../../../lib/paste/words'
+import { removeContacts } from '../../../lib/paste/contacts'
 
 // Two models at 8 seconds each, plus some room.
 export const maxDuration = 20
@@ -40,9 +40,10 @@ function isFromThisSite(request: Request): boolean {
 
 async function offerText(request: Request): Promise<string | null> {
   if (Number(request.headers.get('content-length')) > MAX_BODY) return null
-  const body = await bodyWithin(MAX_BODY, request)
-  if (body === null) return null
   try {
+    // Throws when the borrower leaves before all of it has arrived.
+    const body = await bodyWithin(MAX_BODY, request)
+    if (body === null) return null
     const text: unknown = JSON.parse(body)?.text
     if (typeof text !== 'string' || text.trim() === '' || text.length > MAX_TEXT) return null
     return text
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     console.error('read-offer: GROQ_API_KEY is not set')
     return answer({ error: 'unavailable' }, 503)
   }
-  const offer = await readOffer(removeContacts(text), key)
+  const offer = await readOffer(removeContacts(text), key, request.signal)
   if (!offer) return answer({ error: 'unavailable' }, 503)
   return answer(offer, 200, { 'set-cookie': countedCookie(reads + 1, new Date()) })
 }

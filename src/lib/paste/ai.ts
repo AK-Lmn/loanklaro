@@ -93,11 +93,15 @@ function matches(value: unknown, schema: Schema): boolean {
   }
 }
 
-export async function askModel(model: string, offerText: string, key: string): Promise<ExtractedOffer> {
+/** Our own words, so safe to log. Any other error can repeat the key or the borrower's text in its message. */
+class ReadingError extends Error {}
+
+export async function askModel(model: string, offerText: string, key: string, cancelled?: AbortSignal): Promise<ExtractedOffer> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS)
   const response = await fetch(ENDPOINT, {
     method: 'POST',
     headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: cancelled ? AbortSignal.any([cancelled, timeout]) : timeout,
     body: JSON.stringify({
       model,
       temperature: 0,
@@ -111,26 +115,32 @@ export async function askModel(model: string, offerText: string, key: string): P
       ],
     }),
   })
-  if (!response.ok) throw new Error(`status ${response.status}`)
+  if (!response.ok) throw new ReadingError(`status ${response.status}`)
   let offer: unknown
   try {
     const reply = await response.json()
     offer = JSON.parse(reply?.choices?.[0]?.message?.content)
   } catch {
-    // The parser's own message can repeat the borrower's text.
-    throw new Error('reply is not JSON')
+    throw new ReadingError('reply is not JSON')
   }
-  if (!matches(offer, SCHEMA)) throw new Error('reply has the wrong shape')
+  if (!matches(offer, SCHEMA)) throw new ReadingError('reply has the wrong shape')
   return offer as ExtractedOffer
 }
 
-/** Null when no model could read it. Logs the reason, never the text. */
-export async function readOffer(offerText: string, key: string): Promise<ExtractedOffer | null> {
+const reasonFor = (error: unknown) => {
+  if (error instanceof ReadingError) return error.message
+  return error instanceof Error ? error.name : 'unknown error'
+}
+
+/** Null when no model could read it. Logs the reason, never the text or the key. */
+export async function readOffer(offerText: string, key: string, cancelled?: AbortSignal): Promise<ExtractedOffer | null> {
   for (const model of MODELS) {
+    // Nobody is waiting any more, so leave the backup's quota alone.
+    if (cancelled?.aborted) return null
     try {
-      return await askModel(model, offerText, key)
+      return await askModel(model, offerText, key, cancelled)
     } catch (error) {
-      console.error(`read-offer: ${model}: ${error instanceof Error ? error.message : 'unknown error'}`)
+      console.error(`read-offer: ${model}: ${reasonFor(error)}`)
     }
   }
   return null

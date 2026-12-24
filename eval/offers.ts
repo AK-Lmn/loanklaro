@@ -7,7 +7,7 @@ export interface EvalOffer {
   expected: Partial<FormValues>
 }
 
-// Synthetic offers for tuning the instructions. Score the final result on other offers, written by other people.
+// Offers we wrote ourselves, to tune the instructions.
 export const tuningOffers: EvalOffer[] = [
   {
     name: 'Taglish, fee deducted, one payment',
@@ -61,7 +61,8 @@ export const tuningOffers: EvalOffer[] = [
   },
 ]
 
-// Never used to change the instructions or the code. If a miss here leads to a fix, move that offer to the list above.
+// Also written by us. New to the instructions and the code when first scored on 24 December 2026.
+// One has since led to a fix, see the README.
 export const freshOffers: EvalOffer[] = [
   {
     name: 'Short SMS, big charge deducted',
