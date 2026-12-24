@@ -1,6 +1,6 @@
 # LoanKlaro
 
-**I-check muna bago umutang.** LoanKlaro shows what a Philippine loan offer really costs, and checks it against the price limits set by the Securities and Exchange Commission (SEC). It is free, works in Filipino and English, and does not lend money.
+**I-check muna bago umutang** (check first before you borrow). LoanKlaro shows what a Philippine loan offer really costs, and checks it against the price limits set by the Philippine Securities and Exchange Commission (SEC), which regulates lending companies. It is free, works in Filipino and English, and does not lend money.
 
 Try it: https://loanklaro.vercel.app
 
@@ -15,6 +15,8 @@ Some lending apps take their fees out before you get the money. In the first sam
 1. Paste the offer from an app, text message or chat, in English, Filipino or Taglish. You can also type the numbers.
 2. Compare each number with the words it came from, and fix anything that is wrong.
 3. See the cost in pesos, the result for each limit, and what to ask the lender.
+
+![Diagram: the borrower pastes a message, the server removes mobile numbers and emails, the AI on Groq copies the numbers, code matches them to the message, the borrower confirms them, and code calculates the result](docs/architecture.png)
 
 ## What the AI does
 
