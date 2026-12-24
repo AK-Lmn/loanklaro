@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import { explain, formatPercent, type LimitLine, type Questions } from '../lib/explain'
+import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { explain, formatPercent, formatRoughPercent, type LimitLine, type Questions } from '../lib/explain'
 import type { FormValues } from '../lib/form'
 import type { Sources } from '../lib/paste/fill-form'
 import { SEC_CAPS } from '../lib/rules/caps'
@@ -47,7 +47,7 @@ function RateBar({ rate, tone }: { rate: number; tone: Tone }) {
   const limit = SEC_CAPS.effectiveMonthly
   const end = Math.max(rate, limit * 1.55)
   const at = (value: number) => `${(value / end) * 100}%`
-  const loan = <strong key="loan">{t.result.thisLoan(formatPercent(rate, t))}</strong>
+  const loan = <strong key="loan">{t.result.thisLoan(formatRoughPercent(rate, t))}</strong>
   const limitText = t.result.limit(formatPercent(limit, t))
   // With the limit near the left edge, its label goes first and the loan's label sits at the end of the bar.
   const isFarOver = limit / end < 0.45
@@ -144,11 +144,11 @@ function Limits({ limits, loan, statedRate, late }: { limits: LimitLine[]; loan:
   )
 }
 
-function Method({ loan }: { loan: CheckedLoan }) {
+function Method({ loan, ...kept }: { loan: CheckedLoan; open: boolean; onOpen: (open: boolean) => void }) {
   const t = useText()
   const { rates } = loan
   return (
-    <Accordion title={t.result.how}>
+    <Accordion title={t.result.how} {...kept}>
       <p>{t.result.howCost}</p>
       {rates && (
         <p>
@@ -186,6 +186,21 @@ function Report({ lender }: { lender: FormValues['lender'] }) {
   )
 }
 
+/** The same width as the two columns in the stylesheet. */
+const WIDE = '(min-width: 64rem)'
+
+function useIsWide() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const query = matchMedia(WIDE)
+      query.addEventListener('change', onChange)
+      return () => query.removeEventListener('change', onChange)
+    },
+    () => matchMedia(WIDE).matches,
+    () => false,
+  )
+}
+
 const FLARE = 'https://flare.sec.gov.ph'
 
 export function ResultScreen(props: ResultScreenProps) {
@@ -195,6 +210,10 @@ export function ResultScreen(props: ResultScreenProps) {
   const t = text.result
   const { limits, assumed, statedRate, questions } = explain(loan, offer, reasons, text)
   const reasonsToAdd = limits.filter(({ why, short }) => why !== short)
+  const isWide = useIsWide()
+  // Turning a tablet moves these two.
+  const [whyOpen, setWhyOpen] = useState(false)
+  const [howOpen, setHowOpen] = useState(false)
   const isRisky = loan.verdict === 'over-cap' || loan.verdict === 'caps-may-not-apply'
 
   const askIntro = () => {
@@ -202,6 +221,35 @@ export function ResultScreen(props: ResultScreenProps) {
     if (questions!.kind === 'unclear') return t.askUnclear
     return offerText === null ? t.askTyped : t.askPasted
   }
+
+  const limitsPart =
+    limits.length > 0 ? (
+      <Limits limits={limits} loan={loan} statedRate={statedRate} late={sample && text.samples[sample.id].late} />
+    ) : (
+      statedRate && <p>{statedRate}</p>
+    )
+  const workings = (
+    <>
+      {reasonsToAdd.length > 0 && (
+        <Accordion title={t.why} open={whyOpen} onOpen={setWhyOpen}>
+          <dl>
+            {reasonsToAdd.map(({ id, name, why }) => (
+              <div key={id}>
+                <dt>{name}</dt>
+                <dd>{why}</dd>
+              </div>
+            ))}
+          </dl>
+        </Accordion>
+      )}
+      <Method loan={loan} open={howOpen} onOpen={setHowOpen} />
+    </>
+  )
+  const reportAny = (sample || !isRisky) && (
+    <Accordion title={t.reportAny}>
+      <Report lender={values.lender} />
+    </Accordion>
+  )
 
   return (
     <div className="columns result">
@@ -274,37 +322,14 @@ export function ResultScreen(props: ResultScreenProps) {
             <Ask questions={questions} intro={askIntro()} onAddAnswers={sample ? undefined : onAddAnswers} />
           )}
 
-          {limits.length > 0 ? (
-            <Limits
-              limits={limits}
-              loan={loan}
-              statedRate={statedRate}
-              late={sample && text.samples[sample.id].late}
-            />
-          ) : (
-            statedRate && <p>{statedRate}</p>
-          )}
+          {!isWide && limitsPart}
 
-          <div className="accordions">
-            {reasonsToAdd.length > 0 && (
-              <Accordion title={t.why}>
-                <dl>
-                  {reasonsToAdd.map(({ id, name, why }) => (
-                    <div key={id}>
-                      <dt>{name}</dt>
-                      <dd>{why}</dd>
-                    </div>
-                  ))}
-                </dl>
-              </Accordion>
-            )}
-            <Method loan={loan} />
-            {(sample || !isRisky) && (
-              <Accordion title={t.reportAny}>
-                <Report lender={values.lender} />
-              </Accordion>
-            )}
-          </div>
+          {(!isWide || reportAny) && (
+            <div className="accordions">
+              {!isWide && workings}
+              {reportAny}
+            </div>
+          )}
 
           {!sample && isRisky && (
             <section>
@@ -327,6 +352,14 @@ export function ResultScreen(props: ResultScreenProps) {
           </div>
         </div>
       </article>
+
+      {/* Under the answers, where there is room for it. */}
+      {isWide && (
+        <div className="column evidence">
+          {limitsPart}
+          <div className="accordions">{workings}</div>
+        </div>
+      )}
     </div>
   )
 }

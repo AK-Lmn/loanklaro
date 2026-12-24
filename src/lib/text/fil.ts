@@ -9,8 +9,8 @@ export const fil: Text = {
   langs: { label: 'Wika', en: 'English', fil: 'Filipino' },
   and: 'at',
   optional: '(optional)',
-  notLender: 'Hindi kami nagpapautang.',
-  footer: 'Libre ang LoanKlaro. Hindi ito nagpapautang at hindi rin ito site ng gobyerno.',
+  notLender: 'Hindi kami nagpapautang',
+  footer: 'Libre ang LoanKlaro at hindi ito site ng gobyerno',
   noScript: 'Kailangan ng page na ito ang JavaScript para makapag-check ng loan.',
   newTab: '(magbubukas sa bagong tab)',
   days: (count) => `${count} araw`,
@@ -358,7 +358,7 @@ export const fil: Text = {
     reportOther:
       'Kung bangko, magreklamo sa Bangko Sentral ng Pilipinas (BSP). Kung coop, sa Cooperative Development Authority (CDA).',
     privacy: 'Magreklamo tungkol sa privacy',
-    privacyHint: 'Kung mine-message ng lender ang mga contact mo. National Privacy Commission.',
+    privacyHint: 'National Privacy Commission, kung mine-message ng lender ang mga contact mo',
     another: 'Mag-check ng ibang offer',
     disclaimer: 'Tantiya lang ito, hindi legal advice. Batay lang ito sa mga inilagay mo.',
     howCost:

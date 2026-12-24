@@ -8,7 +8,7 @@ import { checkLoan } from '../lib/rules/check'
 import { samples, type Sample } from '../lib/samples'
 import type { Text } from '../lib/text'
 import { FlagCard } from './FlagCard'
-import { Accordion, ToneIcon } from './Icons'
+import { Accordion, GoIcon, ToneIcon } from './Icons'
 import { Hero } from './Hero'
 import { useText } from './text-context'
 
@@ -241,6 +241,7 @@ export function StartScreen(props: StartScreenProps) {
                 <button type="button" disabled={!ready} onClick={() => onSample(sample)}>
                   <strong>{t.samples[sample.id].name}</strong>
                   <span>{t.samples[sample.id].terms}</span>
+                  <GoIcon />
                 </button>
               </li>
             ))}

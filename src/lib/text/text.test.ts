@@ -51,3 +51,13 @@ describe('the two languages', () => {
     expect(say(value)).not.toMatch(/[–—]|\p{Extended_Pictographic}| {2}/u)
   })
 })
+
+// The header is on every screen, right above it.
+test('the footer does not repeat what the header says', () => {
+  expect(TEXT.en.footer).not.toMatch(/lend/)
+  expect(TEXT.fil.footer).not.toMatch(/utang/)
+})
+
+test.each([TEXT.en, TEXT.fil])('single lines under a link or beside the logo have no full stop', (t) => {
+  for (const line of [t.notLender, t.footer, t.result.reportHint, t.result.privacyHint]) expect(line).not.toMatch(/\./)
+})

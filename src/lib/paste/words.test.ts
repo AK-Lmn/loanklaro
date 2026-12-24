@@ -86,8 +86,8 @@ test('hostile text does not slow it down', () => {
 })
 
 describe('markNumbers', () => {
-  const marked = (text: string, ...reads: [quote: string, value?: number][]) =>
-    markNumbers(text, reads.map(([quote, value]) => ({ quote, value }))).map(({ text: part, marked: on }) => (on ? `[${part}]` : part)).join('')
+  const marked = (text: string, ...reads: [quote: string, value?: number, joined?: boolean][]) =>
+    markNumbers(text, reads.map(([quote, value, joined]) => ({ quote, value, joined }))).map(({ text: part, marked: on }) => (on ? `[${part}]` : part)).join('')
   const offer = 'Approved ka na sa P5,000 loan. Matatanggap mo P3,100. Bayaran P5,000 after 7 days.'
   test('marks the number each answer was read from, with its sign and unit', () => {
     expect(marked(offer, ['P5,000 loan', 5000], ['Matatanggap mo P3,100', 3100], ['Bayaran P5,000', 5000], ['after 7 days', 7]))
@@ -101,9 +101,12 @@ describe('markNumbers', () => {
     expect(marked('4 x P1,000', ['4 x P1,000', 4000])).toBe('4 x P1,000')
     expect(marked(offer, ['not in the text', 5000])).toBe(offer)
     expect(marked('monthly', ['monthly', 30])).toBe('monthly')
+    // The offer's own slash, with our 60 days worked out from the 2 months.
+    expect(marked('P5,000 loan / 2 months', ['P5,000 loan / 2 months', 60])).toBe('P5,000 loan / 2 months')
   })
   test('finds each part of quotes that were joined', () => {
-    expect(marked('P100 fee / P50 insurance', ['P100 fee / P50 insurance', 150])).toBe('P100 fee / P50 insurance')
+    expect(marked('P100 fee / P50 insurance', ['P100 fee / P50 insurance', 150, true])).toBe('[P100] fee / [P50] insurance')
+    expect(marked('5% fee / P50 insurance', ['5% fee / P50 insurance', 300, true])).toBe('[5%] fee / [P50] insurance')
     expect(marked('P100 fee, tapos P50 insurance', ['P100 fee / P50 insurance', 150])).toBe('[P100] fee, tapos [P50] insurance')
   })
   test('keeps the text exactly, marks or not', () => {

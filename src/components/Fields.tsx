@@ -26,10 +26,10 @@ interface FieldProps {
 const asNumber = (value: string) => Number(value.replaceAll(',', '')) || undefined
 
 /** The offer's own words, with the number we took from them marked. */
-export function Quote({ quote, value }: { quote: string; value: string }) {
+export function Quote({ quote, value, joined }: { quote: string; value: string; joined?: boolean }) {
   return (
     <q>
-      {markNumbers(quote, [{ quote, value: asNumber(value) }]).map(({ text, marked }, index) =>
+      {markNumbers(quote, [{ quote, value: asNumber(value), joined }]).map(({ text, marked }, index) =>
         marked ? <mark key={index}>{text}</mark> : text,
       )}
     </q>
@@ -59,7 +59,7 @@ function useNotes({ form, name, hint, moreNote }: FieldProps) {
       )}
       {shown.source && (
         <p className="source" id={`${name}-source`}>
-          {source.quote && <Quote quote={source.quote} value={form.values[name]} />}
+          {source.quote && <Quote quote={source.quote} value={form.values[name]} joined={source.joined} />}
           {note && <span>{note}</span>}
         </p>
       )}

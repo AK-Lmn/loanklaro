@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { explain, formatPercent, formatPeso } from './explain'
+import { explain, formatPercent, formatPeso, formatRoughPercent } from './explain'
 import { scopeReasons, toLoanInput, type FormValues } from './form'
 import type { Lang } from './lang'
 import { checkLoan } from './rules/check'
@@ -445,4 +445,11 @@ test('a loan of two calendar months is not told to check its amounts', () => {
 test.each(['en', 'fil'] as const)('one rate is not shown as a range (%s)', (lang) => {
   expect(TEXT[lang].result.howRate('7.14%', '7.14%', '7.14%').match(/7\.14%/g)).toHaveLength(1)
   expect(TEXT[lang].result.howRate('7.14%', '7%', '8%')).toMatch(/7%.*8%/)
+})
+
+test('a rate far over the limit is shown whole, and one near it keeps its decimals', () => {
+  expect(formatRoughPercent(2.626728, TEXT.en)).toBe('263%')
+  expect(formatRoughPercent(1, TEXT.en)).toBe('100%')
+  expect(formatRoughPercent(0.1201, TEXT.en)).toBe('12.01%')
+  expect(formatRoughPercent(5000, TEXT.en)).toBe(formatPercent(5000, TEXT.en))
 })

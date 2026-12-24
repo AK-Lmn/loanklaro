@@ -133,6 +133,17 @@ describe('charges', () => {
     expect(values).toMatchObject({ amountReceived: '', paidSeparately: '', labelledFees: '200' })
     expect(sources.amountReceived?.note).toBe('The offer does not say when you pay this charge. Ask if it is taken from the cash.')
   })
+  test('that we joined say so, and a quote of the offer does not', () => {
+    const slash = 'Loan ₱5,000. Less ₱100 fee. Less ₱50 service fee. Pay ₱5,000 / 30 days.'
+    const { sources } = fill(slash, {
+      amountBorrowed: q('₱5,000', 'Loan ₱5,000'), term: { ...q('30', '₱5,000 / 30 days'), unit: 'day' },
+      charges: [charge('₱100', 'Less ₱100 fee'), charge('₱50', 'Less ₱50 service fee')],
+    })
+    expect(sources.labelledFees).toMatchObject({ quote: 'Less ₱100 fee / Less ₱50 service fee', joined: true })
+    expect(sources.amountReceived).toMatchObject({ joined: true })
+    expect(sources.termDays).toMatchObject({ quote: '₱5,000 / 30 days' })
+    expect(sources.termDays).not.toHaveProperty('joined')
+  })
   test('that repeat are not added up', () => {
     const { values, sources } = fill(text, { ...base, charges: [service, charge('₱50', 'Fee ₱50 weekly', { charged: 'repeated', paid: 'added' })] })
     expect(values.labelledFees).toBe('')

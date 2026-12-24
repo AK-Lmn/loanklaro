@@ -7,7 +7,7 @@ function Icon({ children, className = '' }: { children: ReactNode; className?: s
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="2.25"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
@@ -46,15 +46,30 @@ export const BackIcon = () => (
   </Icon>
 )
 
+export const GoIcon = () => (
+  <Icon>
+    <path d="M5 12h13.5M12.5 6l6 6-6 6" />
+  </Icon>
+)
+
 const ChevronIcon = () => (
   <Icon className="chevron">
     <path d="m6 9.5 6 6 6-6" />
   </Icon>
 )
 
-export function Accordion({ title, className = '', children }: { title: string; className?: string; children: ReactNode }) {
+interface AccordionProps {
+  title: string
+  className?: string
+  /** Only for one that can move to another place on the page, so it does not close then. */
+  open?: boolean
+  onOpen?: (open: boolean) => void
+  children: ReactNode
+}
+
+export function Accordion({ title, className = '', open, onOpen, children }: AccordionProps) {
   return (
-    <details className={`accordion ${className}`}>
+    <details className={`accordion ${className}`} open={open} onToggle={onOpen && ((event) => onOpen(event.currentTarget.open))}>
       <summary>
         {title}
         <ChevronIcon />

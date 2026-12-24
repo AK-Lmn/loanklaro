@@ -18,6 +18,8 @@ export function noteText({ id, amounts = [] }: Note, t: Text): string {
 /** Shown beside an answer: the offer's own words, and what to check. */
 export interface Source {
   quote?: string
+  /** True when we put the quote together from several places in the offer, with a slash between them. */
+  joined?: boolean
   note?: Note
   /** True when our own arithmetic used the loan amount, so a new loan amount makes it wrong. */
   workedOut?: boolean
@@ -391,6 +393,9 @@ export function fillForm(reply: ExtractedOffer, text: string): Filled {
     'daysToFirstPayment',
   ] as const
   for (const name of needed) if (values[name] === '') sources[name] ??= { note: NOT_IN_TEXT }
+
+  // Every quote of the offer's own was found in it word for word.
+  for (const source of Object.values(sources)) if (source.quote && !quoteIsIn(source.quote, text)) source.joined = true
 
   return { status: 'filled', values, sources }
 }

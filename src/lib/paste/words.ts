@@ -205,8 +205,9 @@ export interface Part {
 /**
  * Cuts the text into parts and marks the number each quote was read for, with its sign and unit.
  * When our number was converted from the offer's, as in "2 months", the only number there is marked.
+ * Quotes that we joined with a slash are looked at one by one, and a slash of the offer's own is not.
  */
-export function markNumbers(text: string, reads: { quote: string; value?: number }[]): Part[] {
+export function markNumbers(text: string, reads: { quote: string; value?: number; joined?: boolean }[]): Part[] {
   const tidied = tidy(text)
   const all = [{ text, marked: false }]
   // The places found would point at the wrong letters.
@@ -214,8 +215,8 @@ export function markNumbers(text: string, reads: { quote: string; value?: number
 
   const numbers = mentions(tidied)
   const spans = reads
-    .flatMap(({ quote, value }) => {
-      const quotes = quoteIsIn(quote, text) ? [quote] : quote.split(' / ')
+    .flatMap(({ quote, value, joined }) => {
+      const quotes = !joined && quoteIsIn(quote, text) ? [quote] : quote.split(' / ')
       return quotes.flatMap((part) => placesOf(part, tidied).map((place) => ({ ...place, value })))
     })
     .flatMap(({ start, end, value }) => {

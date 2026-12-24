@@ -50,6 +50,10 @@ export function formatPercent(fraction: number, t: Text): string {
   return `${(fraction * 100).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`
 }
 
+/** For a label beside a drawing. Far over the limit, the decimals say nothing. */
+export const formatRoughPercent = (fraction: number, t: Text) =>
+  formatPercent(fraction >= 1 ? Math.round(fraction * 100) / 100 : fraction, t)
+
 /** As typed. Rounding "0.067%" to "0.07%" would misquote the offer. */
 function formatStated(fraction: number, t: Text): string {
   if (fraction > 1000) return t.explain.huge

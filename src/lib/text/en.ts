@@ -7,8 +7,8 @@ export const en = {
   langs: { label: 'Language', en: 'English', fil: 'Filipino' },
   and: 'and',
   optional: '(optional)',
-  notLender: 'We do not lend money.',
-  footer: 'LoanKlaro is free. It does not lend money and it is not a government site.',
+  notLender: 'We do not lend money',
+  footer: 'LoanKlaro is free and is not a government site',
   noScript: 'This page needs JavaScript to check a loan.',
   newTab: '(opens in a new tab)',
   days: (count: string) => (count === '1' ? '1 day' : `${count} days`),
@@ -343,7 +343,7 @@ export const en = {
     reportOther:
       'For a bank, complain to the Bangko Sentral ng Pilipinas (BSP). For a co-op, to the Cooperative Development Authority (CDA).',
     privacy: 'File a privacy complaint',
-    privacyHint: 'If the lender messages your contacts. National Privacy Commission.',
+    privacyHint: 'National Privacy Commission, if the lender messages your contacts',
     another: 'Check another offer',
     disclaimer: 'Estimate, not legal advice. Based only on what you entered.',
     howCost:

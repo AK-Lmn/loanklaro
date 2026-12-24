@@ -31,14 +31,15 @@ export function Row({
   const label = rowLabel(row, values, t)
   const boxes = ROW_BOXES[row]
   const quoted = boxes.flatMap((box) => {
-    const quote = sources[box]?.quote
-    return quote ? [{ quote, value: values[box] }] : []
+    const { quote, joined } = sources[box] ?? {}
+    return quote ? [{ quote, joined, value: values[box] }] : []
   })
   const quotes = quoted.filter(({ quote }, index) => quoted.findIndex((other) => other.quote === quote) === index)
   const notes = boxes.flatMap((box) => {
     const note = sources[box]?.note
     return note ? [noteText(note, t)] : []
   })
+  const answer = rowValue(row, values, t)
   const ticked = row === 'lender' ? scopeReasons(values) : []
   return (
     <li className="row">
@@ -53,7 +54,7 @@ export function Row({
         {ticked.map((reason) => reason !== 'company' && <p key={reason}>{t.fields.ticks[reason].label}</p>)}
       </div>
       <div className="row-value">
-        <strong>{rowValue(row, values, t)}</strong>
+        <strong className={/\d/.test(answer) ? '' : 'words'}>{answer}</strong>
         <button type="button" className="link" onClick={() => onEdit(row)}>
           {t.numbers.edit}
           <span className="visually-hidden"> {label}</span>
@@ -65,9 +66,9 @@ export function Row({
 
 /** The whole pasted text, with every number we took from it marked. */
 export function MarkedOffer({ text, values, sources }: { text: string; values: FormValues; sources: Sources }): ReactNode {
-  const reads = Object.entries(sources).flatMap(([box, { quote }]) => {
+  const reads = Object.entries(sources).flatMap(([box, { quote, joined }]) => {
     const value = Number(values[box as keyof FormValues].replaceAll(',', '')) || undefined
-    return quote ? [{ quote, value }] : []
+    return quote ? [{ quote, value, joined }] : []
   })
   return (
     <p className="offer-text">
