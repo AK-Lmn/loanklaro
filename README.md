@@ -67,7 +67,7 @@ cp .env.example .env.local   # then paste your key into .env.local
 npm run dev
 ```
 
-`npm test` runs the 2,530 tests. `npm run eval` scores the AI reading and takes about 7 minutes.
+`npm test` runs the 2,535 tests. `npm run eval` scores the AI reading and takes about 7 minutes.
 
 The rules are in `src/lib/rules`, the reading of offers in `src/lib/paste`, and all the wording in `src/lib/text`.
 

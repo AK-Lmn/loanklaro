@@ -29,7 +29,7 @@ A borrower reads a loan message with a yellow marker in hand and swipes the numb
 ## Colour
 
 - The page is `ground`. Cards are `surface`. Text is `ink`, and hints are `ink-soft`.
-- `mark` goes behind words from the offer, always with `ink` text on it. It is not for buttons, titles or decoration. Buttons take the marker's shape, never its colour.
+- `mark` goes behind words from the offer, always with `ink` text on it. It is not for buttons, titles or decoration, and there is no pale yellow for the ground of a card. Buttons take the marker's shape, never its colour.
 - `over`, `unclear`, `within` and `neutral` belong to the result. Do not use red, brown or green for anything else, except `over` on a box that needs fixing and `unclear` on a warning.
 - Colour never says something alone. A result also has an icon and a word.
 - Everything is flat. No shadows, no gradients, no dark version.
@@ -41,15 +41,18 @@ A borrower reads a loan message with a yellow marker in hand and swipes the numb
 - Weight 400 to read, 600 for labels and buttons, 700 for titles, the headline and the cost. Nothing heavier.
 - On the site, the letters we use are written into the stylesheet (`src/app/fonts.css`), so nothing shifts while the font loads.
 - Lexend is wide. Check long Filipino titles and buttons at 320px before you ship them.
-- Nothing is smaller than 16px (`type-small`). Many borrowers read this on a small phone, in the sun, in a hurry.
+- Nothing is smaller than 16px (`type-body`). Many borrowers read this on a small phone, in the sun, in a hurry.
+- Few sizes: 16px to read, 19px for a heading inside a card, 22px for titles and numbers, then the headline and the cost.
 - Sentence case. No all-capitals labels.
 
 ## Layout
 
 - Design for a phone first. One column up to 64rem, then two.
 - One main button on a screen.
-- Cards have `radius-card` corners. What sits inside has smaller ones: `radius` for buttons and boxes, `radius-control` for small controls.
+- Cards have `radius-card` corners. What sits inside has smaller ones: `radius` for buttons and boxes, `radius-control` for the language switch.
 - No cards inside cards. Use a `line` or a `panel` fill.
+- Things that belong together are one list with lines between them, not a row of matching cards.
+- Spaces are steps of 4px.
 - Anything you tap is at least `size-touch` high.
 
 ## Buttons
@@ -79,7 +82,7 @@ A borrower reads a loan message with a yellow marker in hand and swipes the numb
 
 ## Icons
 
-- Seven line icons, 24 by 24, with 2.25 lines and round ends. Four are results: cross for over, exclamation mark for unclear, tick for within, dash for not checked.
-- The others are actions: back, open or close, and leaves the site.
+- Eight line icons, drawn on 24 by 24, with round ends. The line is 2px at both sizes: 24px beside a title, 20px beside other words. Four are results: cross for over, exclamation mark for unclear, tick for within, dash for not checked.
+- The others are actions: back, go to a sample, open or close, and leaves the site.
 - An icon always has words beside it.
 - New ones follow the same lines. Do not mix in another set.
